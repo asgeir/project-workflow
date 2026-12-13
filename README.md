@@ -82,4 +82,10 @@ repository and runs its checks there.
 
 ## Licence
 
-MIT: see [LICENSE](LICENSE).
+The plugin is under the MIT licence: see [LICENSE](LICENSE).
+
+The templates and profiles that bootstrap copies into a project, everything under
+[`skills/bootstrap/assets/`](plugins/project-workflow/skills/bootstrap/assets/), are
+under [MIT No Attribution](plugins/project-workflow/skills/bootstrap/assets/LICENSE)
+as well: once written into a project, they are that project's own files, under its
+licence, and need no notice of where they came from.
