@@ -28,6 +28,9 @@ with the parts specific to Sonde left out.
 - **What went wrong is kept:** "Problems we have actually hit" in the review guide, and
   optionally a log of rough edges found while using the product on itself.
 
+Why each of these, what they cost, and what the evidence says:
+[The ideas behind project-workflow](docs/ideas.md).
+
 ## The skills
 
 | Skill | What it does | Started by |
