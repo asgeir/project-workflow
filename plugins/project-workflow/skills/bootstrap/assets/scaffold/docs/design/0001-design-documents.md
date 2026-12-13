@@ -123,9 +123,10 @@ So write the subject you are about to commit with, in the same commit. To find i
   "Superseded by") to the old one.
 - **Links** go both ways, and are relative (`0002-something.md`).
 
-`python3 tools/check.py design` checks the names, the numbers, the statuses and dates,
-that links go both ways, and that [README.md](README.md) lists every document with its
-status.
+`python3 tools/check.py design` checks the names, that no number is used twice, the
+statuses and dates, that links go both ways, and that [README.md](README.md) lists every
+document with its status. It allows gaps in the numbers: a document drafted on one branch
+may take its number while another branch holds the one before it.
 
 ## Implementation notes
 

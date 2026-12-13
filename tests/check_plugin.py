@@ -188,10 +188,23 @@ def check_scaffold():
             "# 0003\n\n| | |\n|---|---|\n| **Status** | Draft |\n| **Created** | 2026-01-01 |\n"
             "| **Updated** | 2026-01-01 |\n| **Updates** | [0001](0001-design-documents.md) |\n\n## Summary\n")
         out = check("design").stdout
-        expect("gaps" in out, "design: a gap in the numbers is found")
+        expect("have gaps" not in out and "0003-gap.md: number" not in out,
+               "design: a gap in the numbers is allowed (another branch may hold 0002)")
         expect("README.md: no row for 0003-gap.md" in out, "design: a missing roster row is found")
         expect("doesn't name 0003" in out, "design: a link without its reverse is found")
         (design / "0003-gap.md").unlink()
+
+        # A status with a qualifier after it, as long-lived projects write them.
+        (design / "0002-phased.md").write_text(
+            "# 0002\n\n| | |\n|---|---|\n| **Status** | Accepted; phase 1 implemented |\n"
+            "| **Created** | 2026-01-01 |\n| **Updated** | 2026-01-01 |\n\n## Summary\n")
+        roster = design / "README.md"
+        before = roster.read_text()
+        roster.write_text(before + "| [0002](0002-phased.md) | Phased | Accepted; phase 1 | |\n")
+        result = check("design")
+        expect(result.returncode == 0, "design: 'Accepted; phase 1 implemented' is a status")
+        (design / "0002-phased.md").unlink()
+        roster.write_text(before)
 
         result = scaffold(repo, ANSWERS, scratch)
         report = json.loads(result.stdout)

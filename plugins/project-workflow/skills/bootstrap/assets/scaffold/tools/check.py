@@ -253,6 +253,12 @@ def design_header(text):
     return rows
 
 
+def status_word(cell):
+    """The status a header cell or roster cell starts with: "Accepted; phase 1 implemented"
+    and "Implemented (steps 1, 2a)" give Accepted and Implemented."""
+    return re.match(r"\W*([A-Za-z]*)", cell or "").group(1)
+
+
 def numbers(cell):
     return {int(n) for n in re.findall(r"\((\d{4})-[^)]*\.md\)", cell or "")}
 
@@ -276,12 +282,10 @@ def check_design(cfg):
             problems.append(f"{f.name}: number {number:04} is taken by {docs[number][0]}")
             continue
         docs[number] = (f.name, design_header(f.read_text(encoding="utf-8")))
-    expected = list(range(1, len(docs) + 1))
-    if sorted(docs) != expected:
-        missing = sorted(set(expected) - set(docs))
-        problems.append(f"the numbers have gaps (documents are never deleted): {missing}")
+    # Gaps in the numbers are allowed: a document drafted on one branch takes its number
+    # while another branch holds the one before it. Two documents with one number are not.
     for number, (name, rows) in docs.items():
-        status = rows.get("Status", "").split(" ")[0]
+        status = status_word(rows.get("Status"))
         if status not in STATUSES:
             problems.append(f"{name}: Status {rows.get('Status')!r} isn't one of "
                             f"{', '.join(sorted(STATUSES))}")
@@ -307,8 +311,8 @@ def check_design(cfg):
         if row is None:
             problems.append(f"README.md: no row for {name}")
             continue
-        status = rows.get("Status", "").split(" ")[0]
-        cells = [c.strip().split(" ")[0] for c in row.strip("|").split("|")]
+        status = status_word(rows.get("Status"))
+        cells = [status_word(c) for c in row.strip("|").split("|")]
         if status and status not in cells:
             problems.append(f"README.md: the row for {name} doesn't say {status}")
     for p in problems:

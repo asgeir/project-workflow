@@ -42,7 +42,7 @@ true, or the design is right. That is what the rest of the review is for.
 - **Read the design document,** if the change implements one. Does the code do what was
   decided? Are the differences in its implementation notes?
 - **Follow one request, or one input, through it,** including when it is wrong.
-- **Try it.** {{run_it}}. Five minutes of use often finds what reading misses.
+- **Try it:** {{run_it}}. Five minutes of use often finds what reading misses.
 
 ## Step 3: go through the checklist
 

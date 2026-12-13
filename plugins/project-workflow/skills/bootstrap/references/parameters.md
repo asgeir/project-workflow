@@ -17,7 +17,7 @@ remote and branches) and propose it; ask only for what you can't infer.
 | `setup` | What to install before building, in a sentence or a list | `Install Qt 6.8 or later and mise; mise install pins the rest.` |
 | `design_triggers` | What else needs a design document, after "the architecture" | `the public API, the tools or the sonde command, threads or processes` |
 | `prior_art` | Where to look before inventing, as a phrase | `the current MCP specification revision, its official extensions, and SEPs that are accepted, final or in progress` |
-| `stability_rule` | The compatibility promise, as one bold sentence and what it covers | `1.x stays source compatible: add and deprecate, never rename or remove, in the C++ API, the tools and their arguments, and the command's options.` |
+| `stability_rule` | The compatibility promise and what it covers, in plain text: the template makes it bold | `1.x stays source compatible: add and deprecate, never rename or remove, in the C++ API, the tools and their arguments, and the command's options.` |
 | `run_it` | How to check a change in the running product, as a phrase | `run an example and drive it with build/sonde or the MCP tools` |
 | `rough_edges` | `true` to keep a log of rough edges found using the product on itself (dogfooding); only for a product that can be used in its own development | `true` |
 | `dogfood` | With `rough_edges`: how the project uses itself, in a sentence | `Check a change in a running example with build/sonde, and reproduce an example's CI failure through Sonde.` |
