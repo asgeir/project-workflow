@@ -61,7 +61,7 @@ something.
      it (see [below](#prior-art)).
   4. **Decisions:** numbered, D1, D2 and on. Each gives the question, the options, and
      the recommendation first, with its reason. When a decision is settled, it says
-     how, and on what date.
+     how, and on what date (see [below](#decisions)).
   5. **Design:** what was decided, as one whole. Concrete: APIs, data, rules.
   6. **Alternatives considered:** whole approaches that were rejected, and why.
   7. **Implementation notes:** what changed while it was being implemented, and after
@@ -69,6 +69,24 @@ something.
      usually lack, and the most useful one later.
   8. **Open questions.**
   9. **References:** the code, tests and guides involved.
+
+## Decisions
+
+Each choice the design has to make is a decision of its own, numbered D1, D2 and on, so
+that "D3" can be named in a review or a commit without ambiguity:
+
+```markdown
+### D3. Where the cache lives
+
+- **A (recommended): in the build directory.** Why, briefly.
+- B: in the user's cache directory. What it gives, and what it costs.
+
+*Decided (YYYY-MM-DD):* A, as recommended.
+```
+
+The recommended option comes first and says so. The *Decided* line is added when the
+decision is settled, with the answer as it was given: the option, a variant of it (A′),
+or what the discussion changed, and why.
 
 ## Discussing a document
 

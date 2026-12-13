@@ -25,20 +25,17 @@ procedure.
    the sections 0001 lists. Most of the work is in **Decisions**:
 
    ```markdown
-   ### D1: Where the cache lives
+   ### D1. Where the cache lives
 
-   **Recommendation: in the session, option (a),** because ...
-
-   - (a) In the session: ...
-   - (b) Per process: ... Rejected because ...
-   - (c) ...
-
-   *Decided:* (left empty until the maintainer answers)
+   - **A (recommended): in the session.** Why, briefly.
+   - B: per process. What it gives, and what it costs.
+   - C: ...
    ```
 
    One question per decision, the options concrete enough to compare, the
-   recommendation first with its reason, and what each option costs. Put the decisions
-   in the order they depend on each other. Keep the "Design" section as the whole
+   recommendation first with its reason, and what each option costs. A decision gets
+   its *Decided* line only when the maintainer answers. Put the decisions in the order
+   they depend on each other. Keep the "Design" section as the whole
    picture, assuming the recommendations; update it as decisions settle.
 5. **Add a row to the roster,** and the reverse links ("Updated by", "Superseded by") to
    any document it updates or supersedes. Run `python3 tools/check.py design`.
@@ -52,8 +49,9 @@ Go through the decisions **one at a time,** in order. For each, give the questio
 recommendation and its reason in a few lines, and the alternatives in a line each; then
 ask. Don't present the next one until this one is answered.
 
-- Record each answer in its decision as it is given: `*Decided (YYYY-MM-DD):* (a), as
-  recommended` or what was chosen instead, and why if the maintainer said.
+- Record each answer in its decision as it is given: `*Decided (YYYY-MM-DD):* A, as
+  recommended`, a variant of it (A′), or what was chosen instead, and why if the
+  maintainer said.
 - If an answer changes later decisions, say which, and revise them before asking.
 - If the maintainer pushes back, change your recommendation only for a new argument or
   evidence.
