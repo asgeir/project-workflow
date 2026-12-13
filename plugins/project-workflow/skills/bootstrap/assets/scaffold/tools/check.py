@@ -392,6 +392,7 @@ def list_steps(cfg):
               f"{' '.join(flags)}")
     for name, stages in cfg["builtin"].items():
         print(f"{name + ' (built-in)':24} {', '.join(stages) or '(by hand)'}")
+    print(f"\nbuilt-in checks: tools/workflow_checks.py {workflow_checks.VERSION}")
     return True
 
 

@@ -1,0 +1,5 @@
+# Each version of tools/workflow_checks.py the plugin has shipped, and the SHA-256 of
+# the file at that version. A change to the file needs a new VERSION in it and a new
+# line here: tests/check_plugin.py fails otherwise, so that two different files never
+# claim one version. Projects compare their copy's version with the plugin's.
+0.2.0 7c781bdd9fb26e19bcaa1d712d2d33fc41a7dd99a93281b9a63ae6b342eabc6f

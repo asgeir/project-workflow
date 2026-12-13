@@ -298,7 +298,33 @@ def check_staged_and_timeout(repo, toml, sh, check):
     sh(repo, "git", "switch", "-q", "--force", "main")
 
 
+def check_version():
+    """workflow_checks.py's VERSION names exactly one content (tests/workflow_checks.lock),
+    and is no newer than the plugin."""
+    print("--- workflow_checks.py's version")
+    import hashlib
+    module = PLUGIN / "skills/bootstrap/assets/scaffold/tools/workflow_checks.py"
+    found = re.search(r'^VERSION = "(.+)"$', module.read_text(), re.M)
+    expect(found is not None, "workflow_checks.py has a VERSION")
+    version = found.group(1) if found else "0"
+    digest = hashlib.sha256(module.read_bytes()).hexdigest()
+    locked = {}
+    for line in (ROOT / "tests/workflow_checks.lock").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            v, h = line.split()
+            expect(v not in locked, f"the lock names {v} once")
+            locked[v] = h
+    expect(locked.get(version) == digest,
+           f"the lock has workflow_checks.py {version} as it is (if you changed the file, "
+           "raise its VERSION and add a line to tests/workflow_checks.lock)")
+    plugin = json.loads((PLUGIN / ".claude-plugin/plugin.json").read_text())["version"]
+    as_tuple = lambda v: tuple(int(n) for n in v.split("."))
+    expect(as_tuple(version) <= as_tuple(plugin),
+           f"VERSION {version} is no newer than the plugin's {plugin}")
+
+
 def main():
+    check_version()
     check_skills()
     check_scaffold()
     print(f"\n{len(failures)} failure(s)" if failures else "\nall passed")

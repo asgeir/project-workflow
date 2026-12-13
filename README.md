@@ -80,6 +80,13 @@ python3 tests/check_plugin.py
 checks the skills against the Agent Skills format, scaffolds a project into a temporary
 repository and runs its checks there.
 
+**`tools/workflow_checks.py` is versioned,** because projects copy it unchanged and
+need to see when their copy is behind. Its `VERSION` is the plugin version in which it
+last changed (`python3 tools/workflow_checks.py` prints it, and `check.py list` shows
+it). A change to the file needs a new `VERSION`, at most the plugin's own version in
+`plugin.json`, and a line in `tests/workflow_checks.lock` with the file's SHA-256:
+the test fails if the file changes under a version it already had.
+
 ## Licence
 
 The plugin is under the MIT licence: see [LICENSE](LICENSE).
