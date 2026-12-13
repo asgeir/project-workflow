@@ -1,0 +1,35 @@
+# The project's checks, run by tools/check.py for the git hooks and CI. The fields are
+# explained in the comments of the generic profile, kept in docs/guide/developing.md.
+
+[project]
+default_branch = "main"
+code_paths = ["cmd/", "internal/", "pkg/", "go.mod", "go.sum"]
+design_dir = "docs/design"
+changelog = "CHANGELOG.md"
+cache_key_files = ["go.sum"]
+
+[builtin]
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+[[step]]
+name = "format"
+run = "test -z \"$(gofmt -l {files})\" || { gofmt -l {files}; exit 1; }"
+files = ["*.go"]
+stages = ["pre-commit", "pre-push"]
+keep_going = true
+
+[[step]]
+name = "vet"
+run = "go vet ./..."
+stages = ["pre-commit", "pre-push"]
+when_code = true
+
+[[step]]
+name = "tests"
+run = "go test -race ./..."
+stages = ["pre-commit", "pre-push"]
+when_code = true
+tested_tree = true

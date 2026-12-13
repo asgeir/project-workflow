@@ -1,0 +1,47 @@
+# The project's checks, run by tools/check.py for the git hooks and CI. The fields are
+# explained in the comments of the generic profile, kept in docs/guide/developing.md.
+
+[project]
+default_branch = "main"
+code_paths = ["src/", "tests/", "tools/", "pyproject.toml"]
+design_dir = "docs/design"
+changelog = "CHANGELOG.md"
+cache_key_files = ["pyproject.toml", "uv.lock"]
+
+[builtin]
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+[[step]]
+name = "format"
+run = "ruff format --check {files}"
+files = ["*.py"]
+stages = ["pre-commit", "pre-push"]
+keep_going = true
+
+[[step]]
+name = "fix format"
+run = "ruff format {files}"
+files = ["*.py"]
+stages = []
+
+[[step]]
+name = "lint"
+run = "ruff check {files}"
+files = ["*.py"]
+stages = ["pre-commit", "pre-push"]
+keep_going = true
+
+[[step]]
+name = "types"
+run = "mypy src"
+stages = ["pre-push"]
+
+[[step]]
+name = "tests"
+run = "pytest -q"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+tested_tree = true

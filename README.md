@@ -1,0 +1,76 @@
+# project-workflow
+
+A Claude Code plugin that sets up a way of working on a project with coding agents, and
+the procedures that go with it. It was extracted from [Sonde](https://github.com/asgeir/sonde),
+with the parts specific to Sonde left out.
+
+## What the workflow is
+
+- **Design documents first.** A change to the architecture, a public API, threads or
+  processes, or anything a reviewer would ask "why this way?" about, starts with a
+  numbered document in `docs/design/`. It lists its decisions, each with the options and
+  a recommendation, and is discussed one decision at a time. Code waits until it is
+  accepted. Implementing it records what changed along the way, without rewriting the
+  design.
+- **Prior art before invention.** Every design document says what existing standards,
+  specifications and libraries were checked, with a link and a verdict for each.
+- **One check script** (`tools/check.py`) for the hooks, CI and running by hand. The
+  project's own steps (format, build, test, lint) are in `tools/checks.toml`; the script
+  adds checks that don't depend on the language: links, design documents, the
+  changelog, and no commits on the default branch. A tree that passed its tests at a
+  commit isn't tested again at the push.
+- **Rules say how they are enforced:** by a check, or by review. They are stated once,
+  in `AGENTS.md`, which every agent loads; the other documents link to it.
+- **Project state is in the repository:** the roadmap, design documents and the
+  changelog, not an agent's private memory.
+- **What went wrong is kept:** "Problems we have actually hit" in the review guide, and
+  optionally a log of rough edges found while using the product on itself.
+
+## The skills
+
+| Skill | What it does | Started by |
+|---|---|---|
+| `bootstrap` | Asks about the project, then writes the scaffolding into a new or existing repository | You only (`/project-workflow:bootstrap`) |
+| `design-doc` | Writes a design document, discusses it decision by decision, and records its implementation | You or the agent |
+| `review` | Reviews a change against the project's review guide | You or the agent |
+| `release` | Prepares a release from the changelog, and asks before each step that leaves the machine | You only (`/project-workflow:release`) |
+| `rough-edge` | Records something awkward, missing or wrong in the project's rough-edges log | You or the agent |
+
+Skills are loaded when their description matches the task, and that isn't reliable. So
+the rules that must always hold are in the generated `AGENTS.md`, which is loaded in
+every session, and `AGENTS.md` names the skill to use at each point.
+
+## Installing
+
+```bash
+claude plugin marketplace add ~/projects/project-workflow
+claude plugin install project-workflow@project-workflow
+```
+
+Then, in the repository to set up: `/project-workflow:bootstrap`.
+
+## What bootstrap writes
+
+| File | What |
+|---|---|
+| `AGENTS.md`, `CLAUDE.md` | The rules and the layout, for agents; `CLAUDE.md` imports `AGENTS.md` |
+| `CONTRIBUTING.md` | For people; links to the rules |
+| `CHANGELOG.md` | With an "Unreleased" section |
+| `docs/design/0001-design-documents.md`, `docs/design/README.md` | How design documents work, and the roster |
+| `docs/roadmap.md` | What is being worked on, next and later |
+| `docs/guide/developing.md` | Building, the checks and hooks, branches, releases |
+| `docs/guide/reviewing.md` | What a reviewer checks, and the problems the project has hit |
+| `docs/rough-edges.md` | Optional: rough edges found using the product on itself |
+| `tools/check.py`, `tools/checks.toml`, `.githooks/` | The checks, and the hooks that run them |
+
+It never overwrites a file. Where one exists, it says so, and the skill merges the two
+by hand with you.
+
+## Developing the plugin
+
+```bash
+python3 tests/check_plugin.py
+```
+
+checks the skills against the Agent Skills format, scaffolds a project into a temporary
+repository and runs its checks there.

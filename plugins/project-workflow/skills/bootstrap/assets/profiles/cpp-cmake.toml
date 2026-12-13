@@ -1,0 +1,52 @@
+# The project's checks, run by tools/check.py for the git hooks and CI. The fields are
+# explained in the comments of the generic profile, kept in docs/guide/developing.md.
+
+[project]
+default_branch = "main"
+code_paths = ["src/", "include/", "tests/", "tools/", "cmake/", "CMakeLists.txt", ".clang-tidy"]
+design_dir = "docs/design"
+changelog = "CHANGELOG.md"
+cache_key_files = ["build/CMakeCache.txt"]
+
+[builtin]
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+[[step]]
+name = "format"
+run = "clang-format --dry-run --Werror {files}"
+files = ["*.cpp", "*.h", "*.hpp", "*.cc"]
+stages = ["pre-commit", "pre-push"]
+keep_going = true
+
+[[step]]
+name = "fix format"
+run = "clang-format -i {files}"
+files = ["*.cpp", "*.h", "*.hpp", "*.cc"]
+stages = []
+
+[[step]]
+name = "configure"
+run = "test -f build/CMakeCache.txt || cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+
+[[step]]
+name = "build"
+run = "cmake --build build"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+
+[[step]]
+name = "unit tests"
+run = "ctest --test-dir build --output-on-failure -j8"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+tested_tree = true
+
+[[step]]
+name = "clang-tidy"
+run = "run-clang-tidy -p build -quiet -warnings-as-errors='*' src"
+stages = ["pre-push"]

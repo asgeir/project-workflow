@@ -1,0 +1,51 @@
+# The project's checks, run by tools/check.py for the git hooks and CI.
+#
+# [project]
+#   default_branch   the branch nobody commits on directly
+#   code_paths       paths (prefixes) whose changes need the build and tests, and an entry
+#                    in the changelog; a commit that touches none of them is documentation
+#   design_dir       where the numbered design documents are
+#   changelog        the changelog's path
+#   cache_key_files  files whose change makes earlier results stale, such as a build's
+#                    configuration (build/CMakeCache.txt) or a lockfile
+#
+# [builtin]  the stages each built-in check runs in: links, design, changelog, branch.
+#            [] runs one only by hand (check.py links).
+#
+# [[step]]   one of the project's own steps, run in order:
+#   name         what it is called in the output and in `check.py run NAME`
+#   run          a shell command, run from the repository's root. {files} becomes the
+#                files it applies to: the staged ones at a commit, every tracked one
+#                otherwise; without {files}, `files` only says when the step runs
+#   files        globs ("*.py", "src/*.c"); at a commit the step runs only if a staged
+#                file matches
+#   stages       "pre-commit", "pre-push", both, or [] for a step run only by hand
+#   when_code    at a commit, run only if a file under code_paths is staged
+#   tested_tree  having passed at a commit, it isn't run again when the same tree is
+#                pushed: for steps whose result depends only on the tree, like tests
+#   keep_going   a failure doesn't stop the steps after it (good for formatting, so
+#                every problem is shown at once)
+#   env          a table of environment variables for the step
+#
+# Keep pre-commit under a minute: formatting, a build and the fast tests. Everything
+# else, including what CI runs, goes in pre-push. Warnings are errors in every tool.
+
+[project]
+default_branch = "main"
+code_paths = ["src/", "tests/", "tools/"]
+design_dir = "docs/design"
+changelog = "CHANGELOG.md"
+cache_key_files = []
+
+[builtin]
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+# [[step]]
+# name = "format"
+# run = "formatter --check {files}"
+# files = ["*.ext"]
+# stages = ["pre-commit", "pre-push"]
+# keep_going = true

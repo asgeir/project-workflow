@@ -1,0 +1,41 @@
+# The project's checks, run by tools/check.py for the git hooks and CI. The fields are
+# explained in the comments of the generic profile, kept in docs/guide/developing.md.
+
+[project]
+default_branch = "main"
+code_paths = ["src/", "tests/", "benches/", "Cargo.toml", "Cargo.lock"]
+design_dir = "docs/design"
+changelog = "CHANGELOG.md"
+cache_key_files = ["Cargo.lock", "rust-toolchain.toml"]
+
+[builtin]
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+[[step]]
+name = "format"
+run = "cargo fmt --check"
+files = ["*.rs"]
+stages = ["pre-commit", "pre-push"]
+keep_going = true
+
+[[step]]
+name = "clippy"
+run = "cargo clippy --all-targets -- -D warnings"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+
+[[step]]
+name = "tests"
+run = "cargo test --all-targets"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+tested_tree = true
+
+[[step]]
+name = "docs"
+run = "cargo doc --no-deps"
+env = { RUSTDOCFLAGS = "-D warnings" }
+stages = ["pre-push"]

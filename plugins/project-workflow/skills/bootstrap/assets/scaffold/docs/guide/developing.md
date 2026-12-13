@@ -1,0 +1,116 @@
+# Developing {{project_name}}
+
+How to build {{project_name}}, run its checks, and get a change merged. The rules a change
+follows are in [AGENTS.md](../../AGENTS.md#rules); this guide says how.
+
+- [Set up](#set-up)
+- [Build and test](#build-and-test)
+- [The checks and the git hooks](#the-checks-and-the-git-hooks)
+- [Branches and pull requests](#branches-and-pull-requests)
+- [Making a release](#making-a-release)
+
+## Set up
+
+{{setup}}
+
+Then install the git hooks:
+
+```bash
+python3 tools/check.py hooks
+```
+
+## Build and test
+
+```bash
+{{build_commands}}
+```
+
+## The checks and the git hooks
+
+`tools/check.py` runs every check, for the git hooks, for CI and by hand. The project's
+own steps (formatting, the build, the tests, the linters) are in `tools/checks.toml`.
+`python3 tools/check.py list` shows them, and the stages they run in.
+
+- **pre-commit** runs the steps the staged files call for: formatting for the files being
+  committed, and the build and fast tests when code is staged. A documentation-only
+  commit takes seconds. It also refuses a commit on `{{default_branch}}`, and checks
+  links and design documents when they are staged.
+- **pre-push** runs every pre-push step on every file, and the built-in checks: links,
+  design documents, and that a branch changing code changes the changelog. CI runs
+  `python3 tools/check.py pre-push` too, so a push that passes its hook passes CI's
+  checks on the same platform.
+- **A tree that passed at a commit isn't tested again at the push.** When the pre-commit
+  steps marked `tested_tree` pass and nothing is left unstaged, the tree is recorded. A
+  push of the same tree, or of one that differs only outside `code_paths` (a
+  documentation commit after a tested one), skips those steps.
+- **The steps see the working tree.** Unstaged changes are part of what is checked; the
+  hook says when there are any. Stashing them instead would risk losing work when the
+  stash fails to apply.
+- **Skip the hooks once** with `git commit --no-verify` or `git push --no-verify`, for
+  a work-in-progress commit on your own branch. CI runs the checks anyway.
+
+Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`.
+
+### The fields of checks.toml
+
+```toml
+[project]
+default_branch = "{{default_branch}}"  # the branch nobody commits on directly
+code_paths = ["src/"]           # prefixes whose changes need the build, tests and a changelog entry
+design_dir = "docs/design"      # the numbered design documents
+changelog = "CHANGELOG.md"
+cache_key_files = []            # files whose change makes earlier results stale
+
+[builtin]                       # the stages of the built-in checks; [] runs one only by hand
+branch = ["pre-commit"]
+links = ["pre-commit", "pre-push"]
+design = ["pre-commit", "pre-push"]
+changelog = ["pre-push"]
+
+[[step]]
+name = "format"                 # its name in the output and in `check.py run`
+run = "formatter --check {files}"   # a shell command; {files} becomes the files it applies to
+files = ["*.ext"]               # at a commit, the step runs only if a staged file matches
+stages = ["pre-commit", "pre-push"] # or [] for a step run only by hand
+when_code = false               # at a commit, run only if a file under code_paths is staged
+tested_tree = false             # skip at the push when it passed at a commit of this tree
+keep_going = true               # a failure doesn't stop the steps after it
+env = {}                        # environment variables for the step
+```
+
+Keep pre-commit under a minute. A check that is slow, or needs something not everyone
+has (a container, a sanitizer build), goes in pre-push, or in a step run by hand and
+named in [reviewing.md](reviewing.md#step-1-run-the-checks) for the changes that need it.
+
+### Adding a check
+
+When a rule can be checked by a program, add it as a step rather than relying on review,
+and say so after the rule in [AGENTS.md](../../AGENTS.md#rules). A check that fails says
+what is wrong and how to fix it.
+
+## Branches and pull requests
+
+- Work on a branch; `{{default_branch}}` is protected, and changes reach it only through a
+  pull request whose checks pass.
+- Open the pull request at the branch's first push, so CI and reviews see it.
+- Merge with "Rebase and merge", or "Squash and merge" when the branch has merge commits
+  in it.
+- {{ci_note}}
+
+## Making a release
+
+Releases are made from `{{default_branch}}`, once its CI passes.
+
+1. **Choose the version** from the changelog's "Unreleased" section: only fixes make a
+   patch release; new features a minor one; anything that breaks
+   [the stability rule](../../AGENTS.md#rules) a major one.
+2. **Review every change since the last minor release,** for a minor or major release:
+   bugs, races, lifetimes, not style. Fix what it finds, or list it under "Known issues".
+3. **Make the release commit,** "Release X.Y.Z", on a branch: the version wherever it is
+   kept, and the changelog's "Unreleased" heading changed to "X.Y.Z (date)" with a new,
+   empty "Unreleased" above it.
+4. **Merge it, then tag it.** Merge its pull request once its checks pass, then tag the
+   commit it made on `{{default_branch}}` `vX.Y.Z`, annotated, and push only the tag.
+5. **Publish the release** on the forge, with the changelog's section as its notes.
+
+{{release_steps}}

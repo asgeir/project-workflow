@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Checks the plugin: its skills against the Agent Skills format, and the scaffold by
+setting up a throwaway repository and running its checks and hooks there.
+
+    python3 tests/check_plugin.py
+
+Needs git and Python 3.11 or later. Exits with status 1 if anything fails.
+"""
+
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "plugins" / "project-workflow"
+SCAFFOLD = PLUGIN / "skills" / "bootstrap" / "scripts" / "scaffold.py"
+NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# The Agent Skills specification's fields, and Claude Code's own.
+KNOWN = {"name", "description", "license", "compatibility", "metadata", "allowed-tools",
+         "disable-model-invocation", "argument-hint", "model", "user-invocable"}
+
+failures = []
+
+
+def expect(condition, what):
+    print(f"    {'ok  ' if condition else 'FAIL'} {what}")
+    if not condition:
+        failures.append(what)
+
+
+# --- the skills ----------------------------------------------------------------------
+
+def check_skills():
+    print("--- skills")
+    json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
+    json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    for directory in sorted((PLUGIN / "skills").iterdir()):
+        text = (directory / "SKILL.md").read_text(encoding="utf-8")
+        m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
+        expect(m is not None, f"{directory.name}: has frontmatter")
+        if not m:
+            continue
+        fields = dict(line.split(":", 1) for line in m.group(1).splitlines())
+        fields = {k.strip(): v.strip() for k, v in fields.items()}
+        expect(set(fields) <= KNOWN, f"{directory.name}: only known fields "
+               f"({', '.join(sorted(set(fields) - KNOWN)) or 'none other'})")
+        expect(fields.get("name") == directory.name and NAME.match(directory.name),
+               f"{directory.name}: name matches the directory")
+        expect(1 <= len(fields.get("description", "")) <= 1024,
+               f"{directory.name}: description is 1-1024 characters "
+               f"({len(fields.get('description', ''))})")
+        expect(m.group(2).count("\n") < 500, f"{directory.name}: body under 500 lines")
+        for ref in re.findall(r"\]\(((?:references|scripts|assets)/[^)\s]+)\)", m.group(2)):
+            expect((directory / ref).exists(), f"{directory.name}: names {ref}, which exists")
+
+
+# --- the scaffold, in a throwaway repository -----------------------------------------
+
+ANSWERS = {
+    "project_name": "Widget",
+    "project_summary": "Widget is a test project.",
+    "default_branch": "main",
+    "layout_rows": "| `src/` | The code |",
+    "build_commands": "make\nmake test",
+    "setup": "Install make.",
+    "design_triggers": "the public API",
+    "prior_art": "the relevant standards",
+    "stability_rule": "1.x stays compatible.",
+    "run_it": "run `widget` and use it",
+    "rough_edges": True,
+    "dogfood": "Build Widget with Widget.",
+    "ci_note": "",
+    "writing_style": "Plain English.",
+    "licence": "MIT licence",
+    "review_extra_checks": "- nothing else",
+    "release_steps": "",
+}
+
+STEP = """
+[[step]]
+name = "tests"
+run = "test -f src/ok"
+stages = ["pre-commit", "pre-push"]
+when_code = true
+tested_tree = true
+"""
+
+
+def sh(repo, *args, env=None):
+    return subprocess.run(args, cwd=repo, capture_output=True, text=True, env=env)
+
+
+def scaffold(repo, answers, scratch):
+    path = pathlib.Path(scratch) / "answers.json"
+    path.write_text(json.dumps(answers))
+    return sh(repo, sys.executable, str(SCAFFOLD), "--answers", str(path), "--profile",
+              "generic", "--target", str(repo))
+
+
+def check_scaffold():
+    print("--- scaffold")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+                "GIT_CONFIG_GLOBAL": os.devnull})
+    os.environ.clear()
+    os.environ.update(env)
+    with tempfile.TemporaryDirectory() as scratch:
+        repo = pathlib.Path(scratch) / "repo"
+        repo.mkdir()
+        sh(repo, "git", "init", "-q", "-b", "main")
+
+        missing = dict(ANSWERS)
+        del missing["licence"]
+        result = scaffold(repo, missing, scratch)
+        expect(result.returncode == 1 and "licence" in result.stdout,
+               "a missing answer is named, and nothing is written")
+        expect(not (repo / "AGENTS.md").exists(), "nothing written after a missing answer")
+
+        result = scaffold(repo, ANSWERS, scratch)
+        report = json.loads(result.stdout)
+        expect(result.returncode == 0 and not report["pending"], "the first run writes everything")
+        leftovers = [f for f in report["written"]
+                     if "{{" in (repo / f).read_text(encoding="utf-8")]
+        expect(not leftovers, f"no placeholders left ({', '.join(leftovers) or 'none'})")
+        expect(os.access(repo / ".githooks" / "pre-commit", os.X_OK), "the hooks are executable")
+        expect("docs/rough-edges.md" in report["written"], "the rough-edges module is written")
+
+        def check(*args):
+            return sh(repo, sys.executable, "tools/check.py", *args)
+
+        expect(check("links").returncode == 0, "check.py links passes on the scaffold")
+        expect(check("design").returncode == 0, "check.py design passes on the scaffold")
+        expect(check("hooks").returncode == 0, "check.py hooks installs the hooks")
+
+        sh(repo, "git", "add", "-A")
+        result = sh(repo, "git", "commit", "-q", "-m", "Set up")
+        # git sends a hook's output to stderr
+        expect(result.returncode != 0 and "commit on a branch" in result.stderr,
+               "the hook refuses a commit on main")
+        sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Set up")
+
+        toml = repo / "tools" / "checks.toml"
+        toml.write_text(toml.read_text().replace('code_paths = ["src/", "tests/", "tools/"]',
+                                                 'code_paths = ["src/"]') + STEP)
+        sh(repo, "git", "commit", "-q", "--no-verify", "-am", "Add a step")
+        sh(repo, "git", "switch", "-q", "-c", "feature")
+        (repo / "src").mkdir()
+        (repo / "src" / "ok").write_text("ok\n")
+        sh(repo, "git", "add", "-A")
+        result = sh(repo, "git", "commit", "-q", "-m", "Add code")
+        expect(result.returncode == 0 and "--- tests" in result.stderr,
+               "a commit with code runs the step, and passes")
+
+        result = check("pre-push")
+        expect(result.returncode != 0 and "changes code but not CHANGELOG.md" in result.stdout,
+               "pre-push: a branch that changes code without the changelog fails")
+        expect("passed at a commit of this tree" in result.stdout,
+               "pre-push: a step that passed at the commit isn't run again")
+
+        changelog = repo / "CHANGELOG.md"
+        changelog.write_text(changelog.read_text().replace("### Added\n", "### Added\n\n- Code.\n"))
+        sh(repo, "git", "commit", "-q", "-am", "Say what changed")
+        result = check("pre-push")
+        expect(result.returncode == 0, "pre-push passes with a changelog entry")
+        expect("passed at a commit of this tree" in result.stdout,
+               "a documentation commit after a tested one doesn't need the tests again")
+
+        (repo / "src" / "ok").write_text("changed\n")
+        sh(repo, "git", "commit", "-q", "--no-verify", "-am", "Change code unchecked")
+        result = check("pre-push")
+        expect("--- tests" in result.stdout and "passed at a commit" not in result.stdout,
+               "code committed without the hook is tested at the push")
+
+        sh(repo, "git", "switch", "-q", "-c", "no-changelog", "main")
+        (repo / "src").mkdir(exist_ok=True)
+        (repo / "src" / "ok").write_text("ok\n")
+        sh(repo, "git", "add", "-A")
+        sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Refactor\n\nChangelog: none")
+        expect(check("changelog").returncode == 0, "the trailer 'Changelog: none' is accepted")
+
+        design = repo / "docs" / "design"
+        (design / "0003-gap.md").write_text(
+            "# 0003\n\n| | |\n|---|---|\n| **Status** | Draft |\n| **Created** | 2026-01-01 |\n"
+            "| **Updated** | 2026-01-01 |\n| **Updates** | [0001](0001-design-documents.md) |\n\n## Summary\n")
+        out = check("design").stdout
+        expect("gaps" in out, "design: a gap in the numbers is found")
+        expect("README.md: no row for 0003-gap.md" in out, "design: a missing roster row is found")
+        expect("doesn't name 0003" in out, "design: a link without its reverse is found")
+        (design / "0003-gap.md").unlink()
+
+        result = scaffold(repo, ANSWERS, scratch)
+        report = json.loads(result.stdout)
+        expect(not report["written"] and "AGENTS.md" in report["pending"],
+               "a second run overwrites nothing, and leaves the templates pending")
+        expect((pathlib.Path(report["pending_dir"]) / "AGENTS.md").exists(),
+               "the pending templates are under .git/workflow-pending")
+
+
+def main():
+    check_skills()
+    check_scaffold()
+    print(f"\n{len(failures)} failure(s)" if failures else "\nall passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

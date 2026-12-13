@@ -1,0 +1,8 @@
+{
+  "name": "project-workflow",
+  "version": "0.1.0",
+  "description": "Set up a project workflow for working with coding agents (design documents first, one check script for hooks and CI, rules with their enforcement, project state in the repository), and the procedures that go with it: design-doc, review, release, rough-edge.",
+  "author": {
+    "name": "Ásgeir Bjarni Ingvarsson"
+  }
+}

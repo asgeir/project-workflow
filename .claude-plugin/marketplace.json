@@ -1,0 +1,16 @@
+{
+  "name": "project-workflow",
+  "owner": {
+    "name": "Ásgeir Bjarni Ingvarsson"
+  },
+  "metadata": {
+    "description": "A project workflow for working with coding agents: design documents first, one check script for hooks and CI, rules that say how they are enforced, and project state in the repository."
+  },
+  "plugins": [
+    {
+      "name": "project-workflow",
+      "source": "./plugins/project-workflow",
+      "description": "Set up the workflow in a new or existing repository, and the procedures that go with it: design documents, reviews, releases and rough edges."
+    }
+  ]
+}
