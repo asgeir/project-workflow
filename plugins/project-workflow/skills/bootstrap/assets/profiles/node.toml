@@ -24,6 +24,7 @@ keep_going = true
 [[step]]
 name = "lint"
 run = "npx --no-install eslint --max-warnings 0 {files}"
+stdin = "npx --no-install eslint --max-warnings 0 --stdin --stdin-filename {file}"
 files = ["*.js", "*.ts", "*.tsx"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true

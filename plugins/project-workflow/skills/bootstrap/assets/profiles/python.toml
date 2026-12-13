@@ -17,6 +17,7 @@ changelog = ["pre-push"]
 [[step]]
 name = "format"
 run = "ruff format --check {files}"
+stdin = "ruff format --check --stdin-filename {file} -"
 files = ["*.py"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true
@@ -30,6 +31,7 @@ stages = []
 [[step]]
 name = "lint"
 run = "ruff check {files}"
+stdin = "ruff check --stdin-filename {file} -"
 files = ["*.py"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true

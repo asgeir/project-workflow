@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugins" / "project-workflow"
@@ -79,6 +80,27 @@ ANSWERS = {
     "review_extra_checks": "- nothing else",
     "release_steps": "",
 }
+
+FILE_STEPS = """
+[[step]]
+name = "no BAD"
+run = "! grep -l BAD {files}"
+stdin = "! grep -q BAD"
+files = ["*.txt"]
+stages = ["pre-commit"]
+
+[[step]]
+name = "no WORSE"
+run = "! grep -l WORSE {files}"
+files = ["*.dat"]
+stages = ["pre-commit"]
+
+[[step]]
+name = "slow"
+run = "sleep 30 & echo $! > slow.pid; wait"
+timeout = 1
+stages = []
+"""
 
 STEP = """
 [[step]]
@@ -183,6 +205,8 @@ def check_scaffold():
         sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Refactor\n\nChangelog: none")
         expect(check("changelog").returncode == 0, "the trailer 'Changelog: none' is accepted")
 
+        check_staged_and_timeout(repo, toml, sh, check)
+
         design = repo / "docs" / "design"
         (design / "0003-gap.md").write_text(
             "# 0003\n\n| | |\n|---|---|\n| **Status** | Draft |\n| **Created** | 2026-01-01 |\n"
@@ -212,6 +236,50 @@ def check_scaffold():
                "a second run overwrites nothing, and leaves the templates pending")
         expect((pathlib.Path(report["pending_dir"]) / "AGENTS.md").exists(),
                "the pending templates are under .git/workflow-pending")
+
+
+def check_staged_and_timeout(repo, toml, sh, check):
+    """Steps that take {files} check what is staged; a step that runs too long is ended,
+    with what it started."""
+    sh(repo, "git", "switch", "-q", "-c", "staged", "main")
+    saved = toml.read_text()
+    toml.write_text(saved + FILE_STEPS)
+
+    def commit(name, staged, working):
+        (repo / name).write_text(staged)
+        sh(repo, "git", "add", name)
+        (repo / name).write_text(working)
+        return sh(repo, "git", "commit", "-q", "-m", f"Add {name}")
+
+    result = commit("a.txt", "good\n", "BAD\n")
+    expect(result.returncode == 0,
+           "staged content is checked: a good file passes though its working copy is bad")
+    result = commit("b.txt", "BAD\n", "good\n")
+    expect(result.returncode != 0 and "b.txt: what is staged fails" in result.stderr,
+           "staged content is checked: a bad file fails though its working copy is good")
+    sh(repo, "git", "reset", "-q")
+    result = commit("c.dat", "good\n", "WORSE\n")
+    expect(result.returncode != 0 and "checks the working copy" in result.stderr,
+           "a step without stdin refuses a file whose working copy differs")
+    sh(repo, "git", "reset", "-q")
+
+    start = time.monotonic()
+    result = check("run", "slow")
+    took = time.monotonic() - start
+    expect(result.returncode != 0 and "timed out after 1 s" in result.stdout and took < 15,
+           f"a step past its timeout fails ({took:.1f} s)")
+    pid = int((repo / "slow.pid").read_text())
+    try:
+        os.kill(pid, 0)
+        alive = True
+    except ProcessLookupError:
+        alive = False
+    expect(not alive, "what the step started was ended with it")
+
+    toml.write_text(saved)
+    for name in ("a.txt", "b.txt", "c.dat", "slow.pid"):
+        (repo / name).unlink(missing_ok=True)
+    sh(repo, "git", "switch", "-q", "--force", "main")
 
 
 def main():

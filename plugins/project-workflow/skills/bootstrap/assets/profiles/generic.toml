@@ -8,6 +8,8 @@
 #   changelog        the changelog's path
 #   cache_key_files  files whose change makes earlier results stale, such as a build's
 #                    configuration (build/CMakeCache.txt) or a lockfile
+#   step_timeout     seconds a step may run before it fails and is ended with everything
+#                    it started (default 600)
 #
 # [builtin]  the stages each built-in check runs in: links, design, changelog, branch.
 #            [] runs one only by hand (check.py links).
@@ -17,6 +19,10 @@
 #   run          a shell command, run from the repository's root. {files} becomes the
 #                files it applies to: the staged ones at a commit, every tracked one
 #                otherwise; without {files}, `files` only says when the step runs
+#   stdin        for a step with {files}: the same check reading one file on its standard
+#                input, with {file} as its name (for the tool's configuration). At a
+#                commit, a file whose working copy differs from what is staged is checked
+#                this way, on its staged content; without stdin, such a file fails the step
 #   files        globs ("*.py", "src/*.c"); at a commit the step runs only if a staged
 #                file matches
 #   stages       "pre-commit", "pre-push", both, or [] for a step run only by hand
@@ -26,6 +32,7 @@
 #   keep_going   a failure doesn't stop the steps after it (good for formatting, so
 #                every problem is shown at once)
 #   env          a table of environment variables for the step
+#   timeout      seconds this step may run, instead of step_timeout
 #
 # Keep pre-commit under a minute: formatting, a build and the fast tests. Everything
 # else, including what CI runs, goes in pre-push. Warnings are errors in every tool.
@@ -46,6 +53,7 @@ changelog = ["pre-push"]
 # [[step]]
 # name = "format"
 # run = "formatter --check {files}"
+# stdin = "formatter --check --stdin-name {file} -"
 # files = ["*.ext"]
 # stages = ["pre-commit", "pre-push"]
 # keep_going = true

@@ -22,8 +22,16 @@ tools/checks.toml says what the project's steps are; its comments say how. A ste
 tested_tree that passed at a commit, with nothing left unstaged, isn't run again at the
 push of the same tree (or of one that differs from it only outside code_paths).
 
-The steps run on the working tree, so unstaged changes are part of what is checked; the
-pre-commit hook says so when there are any. Skip the hooks once with --no-verify.
+At a commit, a step that takes {files} checks what is staged. A file whose working copy
+differs from what is staged is checked through the step's `stdin` command, given the
+staged content; a step without one fails, and says so. Other steps, such as builds and
+tests, run on the working tree, so unstaged changes are part of what they check; the
+hook says when there are any.
+
+A step that runs longer than its timeout (`timeout`, or [project] step_timeout: 600 s)
+fails, and it is ended with everything it started, as it is on Ctrl-C.
+
+Skip the hooks once with --no-verify.
 Needs Python 3.11 or later (tomllib).
 """
 
@@ -33,6 +41,7 @@ import os
 import pathlib
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -69,6 +78,59 @@ def step_environment(extra):
     return env
 
 
+def kill_tree(process):
+    """Ends @p process and everything it started. On POSIX it leads a process group of its
+    own (execute() starts it so), which is asked to end, then killed; what is left of the
+    group after the leader exits, such as a server a test started, is killed too."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        process.wait()
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(5)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
+
+
+def execute(command, env, timeout, stdin=None):
+    """Runs @p command in a shell from the repository's root, with @p stdin (bytes) as its
+    input if given. It runs in a process group of its own, so that a timeout or Ctrl-C ends
+    everything it started; Ctrl-C at the terminal doesn't reach the group by itself.
+    Whether it exited with status 0 within @p timeout seconds."""
+    if os.name == "nt":
+        group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    else:
+        group = {"start_new_session": True}
+    process = subprocess.Popen(command, shell=True, cwd=ROOT, env=env,
+                               stdin=subprocess.PIPE if stdin is not None else None, **group)
+    try:
+        process.communicate(stdin, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill_tree(process)
+        print(f"    timed out after {timeout} s, and was ended with everything it started. If it "
+              "needs longer, give the step a larger `timeout` in tools/checks.toml", flush=True)
+        return False
+    except KeyboardInterrupt:
+        kill_tree(process)
+        raise
+    ok = process.returncode == 0
+    if os.name != "nt":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)  # whatever it left running
+        except ProcessLookupError:
+            pass
+    return ok
+
+
 def header(name):
     print(f"--- {name}", flush=True)
     return time.monotonic()
@@ -92,6 +154,7 @@ def config():
     project.setdefault("design_dir", "docs/design")
     project.setdefault("changelog", "CHANGELOG.md")
     project.setdefault("cache_key_files", [])
+    project.setdefault("step_timeout", 600)
     builtins = data.setdefault("builtin", {})
     for name, stages in (("branch", ["pre-commit"]), ("links", ["pre-commit", "pre-push"]),
                          ("design", ["pre-commit", "pre-push"]), ("changelog", ["pre-push"])):
@@ -120,17 +183,47 @@ def tracked_files():
 
 # --- the project's steps -------------------------------------------------------------
 
-def run_step(step, files):
-    """Runs one step from checks.toml; {files} in its command becomes @p files, quoted."""
+def staged_content(path):
+    """What is staged of @p path, as bytes (in the hook's environment: see git())."""
+    return subprocess.run(["git", "show", f":{path}"], cwd=ROOT, capture_output=True,
+                          check=True).stdout
+
+
+def run_step(step, files, cfg, staged=False):
+    """Runs one step from checks.toml. {files} in its command becomes those of @p files it
+    applies to, quoted. With @p staged (at a commit), a file whose working copy differs
+    from what is staged goes through the step's `stdin` command instead, one at a time,
+    with {file} as its name and the staged content as its input; without one, the step
+    fails, since it would check something other than what is committed."""
     command = step["run"]
-    if "{files}" in command:
-        selected = [f for f in files if matches(f, step.get("files", ["*"]))]
-        if not selected:
-            return True
-        command = command.replace("{files}", " ".join(shlex.quote(f) for f in selected))
+    timeout = step.get("timeout", cfg["project"]["step_timeout"])
+    env = step_environment(step.get("env"))
+    if "{files}" not in command:
+        start = header(step["name"])
+        return footer(start, execute(command, env, timeout))
+    selected = [f for f in files if matches(f, step.get("files", ["*"]))]
+    if not selected:
+        return True
     start = header(step["name"])
-    result = subprocess.run(command, shell=True, cwd=ROOT, env=step_environment(step.get("env")))
-    return footer(start, result.returncode == 0)
+    differ = set(git("diff", "--name-only", "--", *selected).splitlines()) if staged else set()
+    ok = True
+    if differ and "stdin" not in step:
+        print("    these files have unstaged changes, and this step checks the working copy, "
+              "not what is being committed: " + ", ".join(sorted(differ)) + ". Stage them, "
+              "set them aside with `git stash --keep-index`, or give the step a `stdin` "
+              "command in tools/checks.toml", flush=True)
+        ok = False
+    for path in sorted(differ) if "stdin" in step else []:
+        if not execute(step["stdin"].replace("{file}", shlex.quote(path)), env, timeout,
+                       staged_content(path)):
+            print(f"    {path}: what is staged fails (checked apart from its working copy)",
+                  flush=True)
+            ok = False
+    rest = [f for f in selected if f not in differ]
+    if rest:
+        ok = execute(command.replace("{files}", " ".join(shlex.quote(f) for f in rest)),
+                     env, timeout) and ok
+    return footer(start, ok)
 
 
 def wanted_at_commit(step, staged, cfg):
@@ -142,13 +235,13 @@ def wanted_at_commit(step, staged, cfg):
     return True
 
 
-def run_steps(steps, files, skip=()):
+def run_steps(steps, files, cfg, skip=(), staged=False):
     ok, ran = True, []
     for step in steps:
         if step["name"] in skip:
             print(f"--- {step['name']}: passed at a commit of this tree, not run again")
             continue
-        passed = run_step(step, files)
+        passed = run_step(step, files, cfg, staged)
         if passed:
             ran.append(step["name"])
         ok = ok and passed
@@ -383,8 +476,9 @@ def pre_commit(cfg):
     if ok and steps:
         unstaged = git("diff", "--name-only").split()
         if unstaged:
-            print(f"note: {len(unstaged)} file(s) have unstaged changes; the steps include them")
-        ok, ran = run_steps(steps, staged)
+            print(f"note: {len(unstaged)} file(s) have unstaged changes; steps that take no "
+                  "{files}, such as builds and tests, include them")
+        ok, ran = run_steps(steps, staged, cfg, staged=True)
         if ok:
             record_tested_tree(cfg, [s["name"] for s in steps if s.get("tested_tree")
                                      and s["name"] in ran])
@@ -397,7 +491,7 @@ def pre_push(cfg):
     passed = passed_for_head(cfg)
     steps = [s for s in cfg["step"] if "pre-push" in s.get("stages", [])]
     skip = {s["name"] for s in steps if s.get("tested_tree") and s["name"] in passed}
-    ok, _ = run_steps(steps, tracked_files(), skip)
+    ok, _ = run_steps(steps, tracked_files(), cfg, skip)
     ok = run_builtins(cfg, "pre-push") and ok
     if not ok:
         print("\nPush stopped. Fix the problems above, or push with --no-verify to skip the checks.")
@@ -411,7 +505,7 @@ def run_one(cfg, name):
     if step is None:
         print(f"no step {name!r}; `check.py list` lists them")
         return False
-    return run_step(step, tracked_files())
+    return run_step(step, tracked_files(), cfg)
 
 
 def list_steps(cfg):

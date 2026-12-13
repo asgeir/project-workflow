@@ -17,6 +17,7 @@ changelog = ["pre-push"]
 [[step]]
 name = "format"
 run = "clang-format --dry-run --Werror {files}"
+stdin = "clang-format --dry-run --Werror --assume-filename={file}"
 files = ["*.cpp", "*.h", "*.hpp", "*.cc"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true
@@ -35,6 +36,7 @@ when_code = true
 
 [[step]]
 name = "build"
+timeout = 1800
 run = "cmake --build build"
 stages = ["pre-commit", "pre-push"]
 when_code = true

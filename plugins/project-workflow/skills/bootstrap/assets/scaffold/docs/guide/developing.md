@@ -43,9 +43,16 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
   steps marked `tested_tree` pass and nothing is left unstaged, the tree is recorded. A
   push of the same tree, or of one that differs only outside `code_paths` (a
   documentation commit after a tested one), skips those steps.
-- **The steps see the working tree.** Unstaged changes are part of what is checked; the
-  hook says when there are any. Stashing them instead would risk losing work when the
-  stash fails to apply.
+- **At a commit, the file checks see what is staged.** A step that takes `{files}`, such
+  as formatting, checks a file whose working copy differs from what is staged through its
+  `stdin` command, given the staged content. A step without one fails for such a file and
+  says so: stage it, or set the rest aside with `git stash --keep-index`.
+- **Builds and tests see the working tree.** Unstaged changes are part of what they
+  check; the hook says when there are any. Stashing them for the hook instead would risk
+  losing work when the stash fails to apply.
+- **Every step has a timeout,** 600 s unless `step_timeout` or the step's `timeout` says
+  otherwise. A step that runs over fails, and is ended with everything it started, as it
+  is on Ctrl-C; so is anything a step leaves running when it finishes.
 - **Skip the hooks once** with `git commit --no-verify` or `git push --no-verify`, for
   a work-in-progress commit on your own branch. CI runs the checks anyway.
 
@@ -60,6 +67,7 @@ code_paths = ["src/"]           # prefixes whose changes need the build, tests a
 design_dir = "docs/design"      # the numbered design documents
 changelog = "CHANGELOG.md"
 cache_key_files = []            # files whose change makes earlier results stale
+step_timeout = 600              # seconds a step may run
 
 [builtin]                       # the stages of the built-in checks; [] runs one only by hand
 branch = ["pre-commit"]
@@ -70,12 +78,14 @@ changelog = ["pre-push"]
 [[step]]
 name = "format"                 # its name in the output and in `check.py run`
 run = "formatter --check {files}"   # a shell command; {files} becomes the files it applies to
+stdin = "formatter --check --stdin-name {file} -"  # the same, on one file's staged content
 files = ["*.ext"]               # at a commit, the step runs only if a staged file matches
 stages = ["pre-commit", "pre-push"] # or [] for a step run only by hand
 when_code = false               # at a commit, run only if a file under code_paths is staged
 tested_tree = false             # skip at the push when it passed at a commit of this tree
 keep_going = true               # a failure doesn't stop the steps after it
 env = {}                        # environment variables for the step
+timeout = 600                   # seconds, instead of step_timeout
 ```
 
 Keep pre-commit under a minute. A check that is slow, or needs something not everyone

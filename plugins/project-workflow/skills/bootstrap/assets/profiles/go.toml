@@ -17,6 +17,7 @@ changelog = ["pre-push"]
 [[step]]
 name = "format"
 run = "test -z \"$(gofmt -l {files})\" || { gofmt -l {files}; exit 1; }"
+stdin = "test -z \"$(gofmt -l)\""
 files = ["*.go"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true
