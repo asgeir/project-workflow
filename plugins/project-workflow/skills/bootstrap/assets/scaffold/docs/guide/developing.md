@@ -38,7 +38,11 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
 - **pre-push** runs every pre-push step on every file, and the built-in checks: links,
   design documents, and that a branch changing code changes the changelog. CI runs
   `python3 tools/check.py pre-push` too, so a push that passes its hook passes CI's
-  checks on the same platform.
+  checks on the same platform. There (where `CI=true`), the changelog check fails
+  when it has no default branch to compare with, rather than skipping itself.
+- **The built-in checks** are in `tools/workflow_checks.py`, which is the same in every
+  project that uses this workflow. Change it in the project-workflow plugin, and copy
+  it here, so that a fix reaches every project.
 - **A tree that passed at a commit isn't tested again at the push.** When the pre-commit
   steps marked `tested_tree` pass and nothing is left unstaged, the tree is recorded. A
   push of the same tree, or of one that differs only outside `code_paths` (a

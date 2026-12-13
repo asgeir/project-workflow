@@ -39,7 +39,7 @@ def check_skills():
     print("--- skills")
     json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
     json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-    for directory in sorted((PLUGIN / "skills").iterdir()):
+    for directory in sorted(d for d in (PLUGIN / "skills").iterdir() if d.is_dir()):
         text = (directory / "SKILL.md").read_text(encoding="utf-8")
         m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
         expect(m is not None, f"{directory.name}: has frontmatter")
@@ -204,6 +204,16 @@ def check_scaffold():
         sh(repo, "git", "add", "-A")
         sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Refactor\n\nChangelog: none")
         expect(check("changelog").returncode == 0, "the trailer 'Changelog: none' is accepted")
+
+        sh(repo, "git", "branch", "-q", "-m", "main", "trunk")  # as in a shallow CI checkout
+        result = check("changelog")
+        expect(result.returncode == 0 and "not checked" in result.stdout,
+               "with no default branch to compare with, the changelog isn't checked")
+        result = sh(repo, sys.executable, "tools/check.py", "changelog",
+                    env={**os.environ, "CI": "true"})
+        expect(result.returncode != 0 and "fetch it" in result.stdout,
+               "in CI, no default branch to compare with fails the changelog check")
+        sh(repo, "git", "branch", "-q", "-m", "trunk", "main")
 
         check_staged_and_timeout(repo, toml, sh, check)
 

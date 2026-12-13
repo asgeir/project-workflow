@@ -21,7 +21,9 @@ Find out before asking anything:
 - The default branch (`git symbolic-ref refs/remotes/origin/HEAD`, or the current one)
   and the forge (`git remote -v`).
 - Files the scaffold would write that already exist: `AGENTS.md`, `CLAUDE.md`,
-  `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/design/`, `docs/guide/`, `tools/check.py`.
+  `CONTRIBUTING.md`, `CHANGELOG.md`, `docs/design/`, `docs/guide/`, `tools/check.py`. A project with a check script of its
+  own may keep it, and call the built-in checks in `tools/workflow_checks.py` from it
+  (each takes the root and its settings, and returns its problems); ask the user.
 - Hook managers already in use: `git config core.hooksPath`, `.husky/`,
   `.pre-commit-config.yaml`, `lefthook.yml`, scripts in `.git/hooks/`. Installing this
   workflow's hooks sets `core.hooksPath`, which turns the others off.
@@ -111,7 +113,8 @@ mark the step `stages = []` until it is fixed, saying what that leaves unchecked
   ```yaml
   - uses: actions/checkout@v4
     with:
-      fetch-depth: 0   # the changelog check compares with the default branch
+      fetch-depth: 0   # the changelog check compares with the default branch; with
+                       # CI=true, as GitHub sets it, it fails without one
   - uses: actions/setup-python@v5
     with:
       python-version: "3.12"

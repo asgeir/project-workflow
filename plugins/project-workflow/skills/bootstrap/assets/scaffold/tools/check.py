@@ -18,7 +18,10 @@ Commands:
     branch       built-in: refuses to commit on the default branch
     hooks        installs the git hooks (git config core.hooksPath .githooks)
 
-tools/checks.toml says what the project's steps are; its comments say how. A step marked
+tools/checks.toml says what the project's steps are; its comments say how. The built-in
+checks are in tools/workflow_checks.py, which is the same in every project: change it in
+the project-workflow plugin, not here. In CI (CI=true), the changelog check fails when it
+has no default branch to compare with, rather than skipping. A step marked
 tested_tree that passed at a commit, with nothing left unstaged, isn't run again at the
 push of the same tree (or of one that differs from it only outside code_paths).
 
@@ -39,7 +42,6 @@ import fnmatch
 import hashlib
 import os
 import pathlib
-import re
 import shlex
 import signal
 import subprocess
@@ -47,24 +49,17 @@ import sys
 import time
 import tomllib
 
+import workflow_checks  # beside this file: the built-in checks, the same in every project
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "tools" / "checks.toml"
-STATUSES = {"Draft", "Accepted", "Implemented", "Superseded", "Withdrawn", "Active"}
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
 # --- running things ------------------------------------------------------------------
 
 def git(*args, check=True):
-    """Runs git with the hook's own environment: during a partial commit GIT_INDEX_FILE
-    names a temporary index, and the staged files are only in it."""
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
-                          check=check).stdout
-
-
-def current_branch():
-    """The branch checked out, also before its first commit; empty when detached."""
-    return git("symbolic-ref", "--short", "-q", "HEAD", check=False).strip()
+    """Runs git with the hook's own environment (see workflow_checks.git)."""
+    return workflow_checks.git(ROOT, *args, check=check)
 
 
 def step_environment(extra):
@@ -169,8 +164,7 @@ def matches(path, globs):
 
 
 def is_code(path, cfg):
-    return any(path == p or path.startswith(p.rstrip("/") + "/") or
-               (p.endswith("/") and path.startswith(p)) for p in cfg["project"]["code_paths"])
+    return workflow_checks.in_paths(path, cfg["project"]["code_paths"])
 
 
 def staged_files():
@@ -295,154 +289,37 @@ def passed_for_head(cfg):
     return set()
 
 
-# --- built-in checks -----------------------------------------------------------------
+# --- built-in checks (tools/workflow_checks.py) --------------------------------------
 
-def anchors(text):
-    """The heading anchors of a Markdown document, by GitHub's rules."""
-    out, seen = set(), {}
-    for line in re.sub(r"```.*?```", "", text, flags=re.S).split("\n"):
-        m = re.match(r"^#+\s+(.*)$", line)
-        if m:
-            title = re.sub(r"[`*]", "", m.group(1).strip().lower())
-            slug = re.sub(r"[^\w\- ]", "", title).replace(" ", "-")
-            n = seen.get(slug, 0)
-            seen[slug] = n + 1
-            out.add(slug if n == 0 else f"{slug}-{n}")
-    return out
-
-
-def check_links(cfg=None):
-    start = header("links")
-    broken = 0
-    for name in tracked_files():
-        if not name.endswith(".md") or not (ROOT / name).exists():
-            continue
-        f = ROOT / name
-        text = re.sub(r"```.*?```", "", f.read_text(encoding="utf-8"), flags=re.S)
-        text = re.sub(r"`[^`\n]*`", "", text)
-        for m in re.finditer(r"\]\(([^)\s]+)\)", text):
-            target = m.group(1)
-            if re.match(r"^[a-z][a-z0-9+.-]*:", target):
-                continue  # http:, https:, mailto:
-            path, _, fragment = target.partition("#")
-            dest = (f.parent / path).resolve() if path else f
-            if not dest.exists():
-                print(f"    {name}: no such file: {target}")
-                broken += 1
-            elif fragment and dest.suffix == ".md" and \
-                    fragment not in anchors(dest.read_text(encoding="utf-8")):
-                print(f"    {name}: no such heading: {target}")
-                broken += 1
-    return footer(start, broken == 0)
-
-
-def design_header(text):
-    """The rows of a design document's header table, before its first section."""
-    rows = {}
-    for line in text.split("\n## ", 1)[0].splitlines():
-        m = re.match(r"^\|\s*\*\*(.+?)\*\*\s*\|\s*(.*?)\s*\|\s*$", line)
-        if m:
-            rows[m.group(1).strip()] = m.group(2).strip()
-    return rows
-
-
-def status_word(cell):
-    """The status a header cell or roster cell starts with: "Accepted; phase 1 implemented"
-    and "Implemented (steps 1, 2a)" give Accepted and Implemented."""
-    return re.match(r"\W*([A-Za-z]*)", cell or "").group(1)
-
-
-def numbers(cell):
-    return {int(n) for n in re.findall(r"\((\d{4})-[^)]*\.md\)", cell or "")}
-
-
-def check_design(cfg):
-    start = header("design documents")
-    directory = ROOT / cfg["project"]["design_dir"]
-    if not directory.is_dir():
-        print(f"    no {cfg['project']['design_dir']}/: nothing to check")
-        return footer(start, True)
-    problems, docs = [], {}
-    for f in sorted(directory.glob("*.md")):
-        if f.name == "README.md":
-            continue
-        m = re.match(r"^(\d{4})-[a-z0-9]+(-[a-z0-9]+)*\.md$", f.name)
-        if not m:
-            problems.append(f"{f.name}: the name isn't NNNN-short-name.md (lower case)")
-            continue
-        number = int(m.group(1))
-        if number in docs:
-            problems.append(f"{f.name}: number {number:04} is taken by {docs[number][0]}")
-            continue
-        docs[number] = (f.name, design_header(f.read_text(encoding="utf-8")))
-    # Gaps in the numbers are allowed: a document drafted on one branch takes its number
-    # while another branch holds the one before it. Two documents with one number are not.
-    for number, (name, rows) in docs.items():
-        status = status_word(rows.get("Status"))
-        if status not in STATUSES:
-            problems.append(f"{name}: Status {rows.get('Status')!r} isn't one of "
-                            f"{', '.join(sorted(STATUSES))}")
-        for row in ("Created", "Updated"):
-            if not DATE.match(rows.get(row, "")):
-                problems.append(f"{name}: no {row} date (YYYY-MM-DD)")
-        if status == "Implemented" and not rows.get("Implemented in"):
-            problems.append(f"{name}: Implemented, but no 'Implemented in' row")
-        if status == "Superseded" and not rows.get("Superseded by"):
-            problems.append(f"{name}: Superseded, but no 'Superseded by' row")
-        for row, reverse in (("Updates", "Updated by"), ("Supersedes", "Superseded by"),
-                             ("Updated by", "Updates"), ("Superseded by", "Supersedes")):
-            for other in numbers(rows.get(row)):
-                if other not in docs:
-                    problems.append(f"{name}: '{row}' names {other:04}, which doesn't exist")
-                elif number not in numbers(docs[other][1].get(reverse)):
-                    problems.append(f"{name}: '{row}' names {docs[other][0]}, whose "
-                                    f"'{reverse}' row doesn't name {number:04}")
-    roster = directory / "README.md"
-    lines = roster.read_text(encoding="utf-8").splitlines() if roster.exists() else []
-    for number, (name, rows) in docs.items():
-        row = next((line for line in lines if f"({name})" in line and line.startswith("|")), None)
-        if row is None:
-            problems.append(f"README.md: no row for {name}")
-            continue
-        status = status_word(rows.get("Status"))
-        cells = [status_word(c) for c in row.strip("|").split("|")]
-        if status and status not in cells:
-            problems.append(f"README.md: the row for {name} doesn't say {status}")
-    for p in problems:
-        print(f"    {p}")
+def report(name, found):
+    """Prints a built-in check's (problems, note) between a header and a footer."""
+    problems, note = found
+    start = header(name)
+    for problem in problems:
+        print(f"    {problem}")
+    if note:
+        print(f"    {note}")
     return footer(start, not problems)
 
 
+def check_links(cfg):
+    return report("links", workflow_checks.check_links(ROOT))
+
+
+def check_design(cfg):
+    return report("design documents",
+                  workflow_checks.check_design(ROOT, cfg["project"]["design_dir"]))
+
+
 def check_changelog(cfg):
-    start = header("changelog")
-    default = cfg["project"]["default_branch"]
-    branch = current_branch()
-    if branch == default:
-        print(f"    on {default}: nothing to compare with")
-        return footer(start, True)
-    base = git("merge-base", "HEAD", f"origin/{default}", check=False).strip() or \
-        git("merge-base", "HEAD", default, check=False).strip()
-    if not base:
-        print(f"    no {default} or origin/{default} to compare with: not checked")
-        return footer(start, True)
-    changed = git("diff", "--name-only", base, "HEAD").splitlines()
-    ok = (not any(is_code(f, cfg) for f in changed)
-          or cfg["project"]["changelog"] in changed
-          or re.search(r"(?im)^Changelog:\s*none\s*$", git("log", "--format=%B", f"{base}..HEAD")))
-    if not ok:
-        print(f"    this branch changes code but not {cfg['project']['changelog']}. Add an entry "
-              "under \"Unreleased\", or, for a change users can't see, add the trailer "
-              "\"Changelog: none\" to a commit message")
-    return footer(start, bool(ok))
+    project = cfg["project"]
+    return report("changelog", workflow_checks.check_changelog(
+        ROOT, project["default_branch"], project["code_paths"], project["changelog"],
+        strict=os.environ.get("CI") == "true"))
 
 
 def check_branch(cfg):
-    start = header("branch")
-    default = cfg["project"]["default_branch"]
-    ok = current_branch() != default
-    if not ok:
-        print(f"    this is {default}: commit on a branch, and merge it through a pull request")
-    return footer(start, ok)
+    return report("branch", workflow_checks.check_branch(ROOT, cfg["project"]["default_branch"]))
 
 
 BUILTINS = {"links": check_links, "design": check_design, "changelog": check_changelog,

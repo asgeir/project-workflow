@@ -17,7 +17,9 @@ with the parts specific to Sonde left out.
 - **One check script** (`tools/check.py`) for the hooks, CI and running by hand. The
   project's own steps (format, build, test, lint) are in `tools/checks.toml`; the script
   adds checks that don't depend on the language: links, design documents, the
-  changelog, and no commits on the default branch. A tree that passed its tests at a
+  changelog, and no commits on the default branch. Those are in
+  `tools/workflow_checks.py`, the same file in every project, which a project with a
+  check script of its own can call instead. A tree that passed its tests at a
   commit isn't tested again at the push.
 - **Rules say how they are enforced:** by a check, or by review. They are stated once,
   in `AGENTS.md`, which every agent loads; the other documents link to it.
@@ -61,7 +63,7 @@ Then, in the repository to set up: `/project-workflow:bootstrap`.
 | `docs/guide/developing.md` | Building, the checks and hooks, branches, releases |
 | `docs/guide/reviewing.md` | What a reviewer checks, and the problems the project has hit |
 | `docs/rough-edges.md` | Optional: rough edges found using the product on itself |
-| `tools/check.py`, `tools/checks.toml`, `.githooks/` | The checks, and the hooks that run them |
+| `tools/check.py`, `tools/workflow_checks.py`, `tools/checks.toml`, `.githooks/` | The checks, and the hooks that run them |
 
 It never overwrites a file. Where one exists, it says so, and the skill merges the two
 by hand with you.

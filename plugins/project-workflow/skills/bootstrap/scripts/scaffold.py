@@ -34,8 +34,12 @@ KEY = re.compile(r"\{\{(\w+)\}\}")
 MODULES = {"docs/rough-edges.md": "rough_edges"}
 
 
+JUNK = {".DS_Store", "Thumbs.db", "__pycache__"}  # left by Finder, Explorer and Python
+
+
 def templates():
-    return sorted(p for p in SCAFFOLD.rglob("*") if p.is_file())
+    return sorted(p for p in SCAFFOLD.rglob("*") if p.is_file()
+                  and not JUNK & set(p.relative_to(SCAFFOLD).parts) and p.suffix != ".pyc")
 
 
 def keys():
