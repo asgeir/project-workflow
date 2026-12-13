@@ -80,6 +80,24 @@ python3 tests/check_plugin.py
 checks the skills against the Agent Skills format, scaffolds a project into a temporary
 repository and runs its checks there. It needs git, Python 3.11 or later and gitleaks.
 
+**The skills have evals** in `plugins/project-workflow/evals/`: each case sets up a small
+project (Greet, in `evals/_fixture/`) with the plugin's own bootstrap script, gives an
+agent a task, and grades what it did, with and without the plugin. They check that
+`design-doc`, `review` and `rough-edge` are used when they should be and not for a
+typo, and that the work comes out as the workflow says: a draft design document with
+decisions and a roster row, a review that finds a planted bug and the missing changelog
+entry, a rough edge written down. They cost about $5 a run, so run them after changing
+a skill, not on every commit:
+
+```bash
+cd plugins/project-workflow
+claude plugin eval . --scaffold --trust-plugin --no-publish --allow-tools Bash Write Edit -j 4
+```
+
+`--scaffold` runs each case's `scaffold.sh`, which sets up the project; the reports stay
+local with `--no-publish`. A skill that asks the user something can't be tested here:
+the evals have no simulated user, so the cases tell the agent not to wait for answers.
+
 **`tools/workflow_checks.py` is versioned,** because projects copy it unchanged and
 need to see when their copy is behind. Its `VERSION` is the plugin version in which it
 last changed (`python3 tools/workflow_checks.py` prints it, and `check.py list` shows

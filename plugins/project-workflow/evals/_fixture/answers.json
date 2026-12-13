@@ -1,0 +1,19 @@
+{
+  "project_name": "Greet",
+  "project_summary": "Greet is a command-line tool that greets people by name.",
+  "default_branch": "main",
+  "layout_rows": "| `src/greet.py` | The `greet` command |",
+  "build_commands": "python3 src/greet.py --name Ada",
+  "setup": "Install Python 3.11 or later.",
+  "design_triggers": "the command's options or output format",
+  "prior_art": "the conventions of other command-line tools (POSIX, GNU)",
+  "stability_rule": "1.x stays compatible: add options, never rename or remove them.",
+  "run_it": "run `python3 src/greet.py` with the options it touches",
+  "rough_edges": true,
+  "dogfood": "Check a change by running greet itself, not only by reading the code.",
+  "ci_note": "",
+  "writing_style": "Plain English, short sentences.",
+  "licence": "MIT licence",
+  "review_extra_checks": "- the output of every option still matches its help text",
+  "release_steps": ""
+}
