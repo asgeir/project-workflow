@@ -4,7 +4,7 @@ setting up a throwaway repository and running its checks and hooks there.
 
     python3 tests/check_plugin.py
 
-Needs git and Python 3.11 or later. Exits with status 1 if anything fails.
+Needs git, gitleaks (which the profiles' secrets steps run) and Python 3.11 or later. Exits with status 1 if anything fails.
 """
 
 import json
@@ -222,6 +222,7 @@ def check_scaffold():
         sh(repo, "git", "branch", "-q", "-m", "trunk", "main")
 
         check_staged_and_timeout(repo, toml, sh, check)
+        check_secrets(repo, sh)
 
         design = repo / "docs" / "design"
         (design / "0003-gap.md").write_text(
@@ -252,6 +253,29 @@ def check_scaffold():
                "a second run overwrites nothing, and leaves the templates pending")
         expect((pathlib.Path(report["pending_dir"]) / "AGENTS.md").exists(),
                "the pending templates are under .git/workflow-pending")
+
+
+def check_secrets(repo, sh):
+    """The profiles' gitleaks steps stop a token at a commit, also one made with
+    `git commit -a`, which stages into a temporary index (keep_git_env)."""
+    import random
+    import string
+    rng = random.Random(7)  # made up here, so that no token is in this file
+    token = "ghp_" + "".join(rng.choice(string.ascii_letters + string.digits) for _ in range(36))
+    sh(repo, "git", "switch", "-q", "-c", "secrets", "main")
+    (repo / "config.txt").write_text("nothing yet\n")
+    sh(repo, "git", "add", "config.txt")
+    sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Add config")
+    (repo / "config.txt").write_text(f'token = "{token}"\n')
+    result = sh(repo, "git", "commit", "-q", "-am", "Add the token")
+    expect(result.returncode != 0 and "leaks found" in result.stderr,
+           "a token committed with `git commit -a` is stopped (gitleaks reads the hook's index)")
+    sh(repo, "git", "add", "config.txt")
+    result = sh(repo, "git", "commit", "-q", "-m", "Add the token")
+    expect(result.returncode != 0 and "leaks found" in result.stderr,
+           "a staged token is stopped at the commit")
+    sh(repo, "git", "checkout", "-q", "--", ".")
+    sh(repo, "git", "reset", "-q", "--hard")
 
 
 def check_staged_and_timeout(repo, toml, sh, check):

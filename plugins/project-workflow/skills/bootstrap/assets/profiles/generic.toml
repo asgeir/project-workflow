@@ -32,6 +32,9 @@
 #   keep_going   a failure doesn't stop the steps after it (good for formatting, so
 #                every problem is shown at once)
 #   env          a table of environment variables for the step
+#   keep_git_env keep the variables git sets for a hook (GIT_INDEX_FILE...), which are
+#                otherwise removed: for a step that reads the index itself, such as a
+#                secret scan, since `git commit -a` stages into a temporary index
 #   timeout      seconds this step may run, instead of step_timeout
 #
 # Keep pre-commit under a minute: formatting, a build and the fast tests. Everything
@@ -49,6 +52,21 @@ branch = ["pre-commit"]
 links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
 changelog = ["pre-push"]
+
+# Secrets: an agent pastes tokens and .env contents into files more readily than a person
+# does. gitleaks checks what is staged at a commit, and the whole history at a push (and
+# in CI, where a commit made with --no-verify gets caught). Install it with your package
+# manager or `mise use gitleaks`; a finding that is not a secret goes in .gitleaksignore.
+[[step]]
+name = "secrets (staged)"
+run = "command -v gitleaks >/dev/null || { echo 'gitleaks is not installed: https://github.com/gitleaks/gitleaks#installing'; exit 1; }; gitleaks git --pre-commit --staged --redact --no-banner"
+stages = ["pre-commit"]
+keep_git_env = true            # `git commit -a` stages into a temporary index
+
+[[step]]
+name = "secrets (history)"
+run = "command -v gitleaks >/dev/null || { echo 'gitleaks is not installed: https://github.com/gitleaks/gitleaks#installing'; exit 1; }; gitleaks git --redact --no-banner"
+stages = ["pre-push"]
 
 # [[step]]
 # name = "format"

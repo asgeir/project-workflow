@@ -62,12 +62,14 @@ def git(*args, check=True):
     return workflow_checks.git(ROOT, *args, check=check)
 
 
-def step_environment(extra):
+def step_environment(extra, keep_git_env=False):
     """The environment for a step: without the repository variables git sets for hooks
     (GIT_DIR, GIT_INDEX_FILE...). Inherited, they point every git command a step runs,
-    such as a test's `git init` in a temporary directory, at this repository."""
+    such as a test's `git init` in a temporary directory, at this repository. With
+    @p keep_git_env they stay, for a step that reads what is being committed: during
+    `git commit -a` or `git commit FILE` that is only in the index GIT_INDEX_FILE names."""
     env = dict(os.environ)
-    for name in git("rev-parse", "--local-env-vars").split():
+    for name in [] if keep_git_env else git("rev-parse", "--local-env-vars").split():
         env.pop(name, None)
     env.update({k: str(v) for k, v in (extra or {}).items()})
     return env
@@ -191,7 +193,7 @@ def run_step(step, files, cfg, staged=False):
     fails, since it would check something other than what is committed."""
     command = step["run"]
     timeout = step.get("timeout", cfg["project"]["step_timeout"])
-    env = step_environment(step.get("env"))
+    env = step_environment(step.get("env"), step.get("keep_git_env", False))
     if "{files}" not in command:
         start = header(step["name"])
         return footer(start, execute(command, env, timeout))

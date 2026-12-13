@@ -91,6 +91,12 @@ Delete `.git/workflow-pending/` when everything is merged.
   `tested_tree` only on steps whose result depends on nothing but the tree.
 - If CI already runs checks, make the pre-push steps the same, so a push that passes its
   hook passes CI.
+- Keep the two secrets steps. They need gitleaks: if `command -v gitleaks` finds
+  nothing, ask the user to install it (their package manager, or `mise use gitleaks`)
+  rather than installing it yourself. If the project already scans for secrets
+  (gitleaks, trufflehog, detect-secrets in another hook or in CI), use that instead and
+  say so. The first run of "secrets (history)" may find old secrets: report them to the
+  user, who decides whether to rotate them or list them in `.gitleaksignore`.
 
 Then run them:
 

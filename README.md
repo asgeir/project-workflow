@@ -78,7 +78,7 @@ python3 tests/check_plugin.py
 ```
 
 checks the skills against the Agent Skills format, scaffolds a project into a temporary
-repository and runs its checks there.
+repository and runs its checks there. It needs git, Python 3.11 or later and gitleaks.
 
 **`tools/workflow_checks.py` is versioned,** because projects copy it unchanged and
 need to see when their copy is behind. Its `VERSION` is the plugin version in which it

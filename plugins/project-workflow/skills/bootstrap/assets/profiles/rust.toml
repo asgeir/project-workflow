@@ -14,6 +14,21 @@ links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
 changelog = ["pre-push"]
 
+# Secrets: an agent pastes tokens and .env contents into files more readily than a person
+# does. gitleaks checks what is staged at a commit, and the whole history at a push (and
+# in CI, where a commit made with --no-verify gets caught). Install it with your package
+# manager or `mise use gitleaks`; a finding that is not a secret goes in .gitleaksignore.
+[[step]]
+name = "secrets (staged)"
+run = "command -v gitleaks >/dev/null || { echo 'gitleaks is not installed: https://github.com/gitleaks/gitleaks#installing'; exit 1; }; gitleaks git --pre-commit --staged --redact --no-banner"
+stages = ["pre-commit"]
+keep_git_env = true            # `git commit -a` stages into a temporary index
+
+[[step]]
+name = "secrets (history)"
+run = "command -v gitleaks >/dev/null || { echo 'gitleaks is not installed: https://github.com/gitleaks/gitleaks#installing'; exit 1; }; gitleaks git --redact --no-banner"
+stages = ["pre-push"]
+
 [[step]]
 name = "format"
 run = "cargo fmt --check"

@@ -89,6 +89,7 @@ when_code = false               # at a commit, run only if a file under code_pat
 tested_tree = false             # skip at the push when it passed at a commit of this tree
 keep_going = true               # a failure doesn't stop the steps after it
 env = {}                        # environment variables for the step
+keep_git_env = false            # keep git's hook variables, for a step that reads the index
 timeout = 600                   # seconds, instead of step_timeout
 ```
 
