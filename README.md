@@ -45,9 +45,12 @@ every session, and `AGENTS.md` names the skill to use at each point.
 ## Installing
 
 ```bash
-claude plugin marketplace add ~/projects/project-workflow
+claude plugin marketplace add asgeir/project-workflow
 claude plugin install project-workflow@project-workflow
 ```
+
+Or from a clone, to try a change before pushing it:
+`claude plugin marketplace add /path/to/project-workflow`.
 
 Then, in the repository to set up: `/project-workflow:bootstrap`.
 
@@ -76,3 +79,7 @@ python3 tests/check_plugin.py
 
 checks the skills against the Agent Skills format, scaffolds a project into a temporary
 repository and runs its checks there.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).
