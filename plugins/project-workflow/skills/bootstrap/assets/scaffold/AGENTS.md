@@ -56,8 +56,8 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
 - **Say what changed:** an entry in [CHANGELOG.md](CHANGELOG.md)'s "Unreleased"
   section, the guides the change touches, and a design document's "Implementation
   notes" when you implement one. *`check.py changelog`: a branch that changes code
-  changes the changelog, unless a commit has the trailer `Changelog: none`; review for
-  the rest.*
+  changes the changelog, unless each commit that changes code has the trailer
+  `Changelog: none`; review for the rest.*
 - **Project state lives in the repository,** not in an agent's memory: plans and their
   status in [docs/roadmap.md](docs/roadmap.md), decisions in design documents, what
   shipped in the changelog. A rule learnt the hard way goes in this file, or in

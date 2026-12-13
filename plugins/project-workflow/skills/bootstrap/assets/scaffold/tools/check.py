@@ -13,8 +13,8 @@ Commands:
     links        built-in: the relative links in the Markdown files, and their #headings, resolve
     design       built-in: the design documents are well formed, link each other both ways,
                  and the roster lists each with its status
-    changelog    built-in: a branch that changes code changes CHANGELOG.md too, unless one
-                 of its commits has the trailer "Changelog: none"
+    changelog    built-in: a branch that changes code changes CHANGELOG.md too, unless each
+                 commit that changes code has the trailer "Changelog: none"
     branch       built-in: refuses to commit on the default branch
     hooks        installs the git hooks (git config core.hooksPath .githooks)
 

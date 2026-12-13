@@ -204,6 +204,12 @@ def check_scaffold():
         sh(repo, "git", "add", "-A")
         sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Refactor\n\nChangelog: none")
         expect(check("changelog").returncode == 0, "the trailer 'Changelog: none' is accepted")
+        (repo / "src" / "ok").write_text("later\n")
+        sh(repo, "git", "commit", "-q", "--no-verify", "-am", "Change code later")
+        result = check("changelog")
+        expect(result.returncode != 0 and "Change code later" in result.stdout,
+               "the trailer excuses its own commit, not a later one that changes code")
+        sh(repo, "git", "reset", "-q", "--hard", "HEAD~1")
 
         sh(repo, "git", "branch", "-q", "-m", "main", "trunk")  # as in a shallow CI checkout
         result = check("changelog")

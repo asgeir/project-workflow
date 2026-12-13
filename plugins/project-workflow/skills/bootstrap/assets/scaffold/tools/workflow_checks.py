@@ -159,7 +159,8 @@ def check_design(root, design_dir="docs/design"):
 def check_changelog(root, default_branch, code_paths, changelog="CHANGELOG.md",
                     strict=False):
     """A branch whose changes since @p default_branch touch @p code_paths changes
-    @p changelog too, unless one of its commits has the trailer "Changelog: none". It
+    @p changelog too, unless each commit that touches them has the trailer
+    "Changelog: none" in its message. It
     compares with origin/<default_branch>, or else the local branch. With @p strict (as in
     CI, where a shallow checkout has neither), having neither is a problem rather than a
     reason to skip the check."""
@@ -175,11 +176,23 @@ def check_changelog(root, default_branch, code_paths, changelog="CHANGELOG.md",
     changed = git(root, "diff", "--name-only", base, "HEAD").splitlines()
     if not any(in_paths(f, code_paths) for f in changed) or changelog in changed:
         return [], ""
-    if NO_CHANGELOG.search(git(root, "log", "--format=%B", f"{base}..HEAD")):
-        return [], "a commit says \"Changelog: none\""
+    # The trailer excuses the commit that carries it, not the branch: a documentation
+    # commit's "Changelog: none" says nothing about a later commit's code.
+    unexcused, excused = [], 0
+    for commit in git(root, "rev-list", "--no-merges", f"{base}..HEAD").split():
+        if not any(in_paths(f, code_paths) for f in git(
+                root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit).splitlines()):
+            continue
+        if NO_CHANGELOG.search(git(root, "log", "-1", "--format=%B", commit)):
+            excused += 1
+        else:
+            unexcused.append(git(root, "log", "-1", "--format=%h %s", commit).strip())
+    if not unexcused:
+        return [], f"{excused} commit(s) say \"Changelog: none\"" if excused else ""
     return [f"this branch changes code but not {changelog}. Add an entry under "
             "\"Unreleased\", or, for a change users can't see, add the trailer "
-            "\"Changelog: none\" to a commit message"], ""
+            "\"Changelog: none\" to the message of each commit that changes code:"] + \
+        [f"  {line}" for line in unexcused], ""
 
 
 # --- the branch ----------------------------------------------------------------------
