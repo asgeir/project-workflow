@@ -7,7 +7,7 @@ project, chiefly `AGENTS.md` and `docs/design/0001-design-documents.md`.
 The workflow comes from [Sonde](https://github.com/asgeir/sonde), a C++ library built
 mostly by coding agents with one maintainer, where each part was added after something
 went wrong without it. Sonde's own account is
-[How Sonde is made](https://github.com/asgeir/sonde/blob/master/docs/guide/how-sonde-is-made.md).
+[How Sonde is made](https://asgeir.github.io/sonde/docs/guide/how-sonde-is-made/).
 
 ## What agents don't do on their own
 
