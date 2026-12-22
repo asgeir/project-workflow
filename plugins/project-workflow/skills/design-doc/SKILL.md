@@ -37,7 +37,8 @@ procedure.
    its *Decided* line only when the maintainer answers. Put the decisions in the order
    they depend on each other. Keep the "Design" section as the whole
    picture, assuming the recommendations; update it as decisions settle.
-5. **Add a row to the roster,** and the reverse links ("Updated by", "Superseded by") to
+5. **Add its row to the roster** (`python3 tools/check.py roster --fix` writes it from the
+   document; never edit a row by hand), and the reverse links ("Updated by", "Superseded by") to
    any document it updates or supersedes. Run `python3 tools/check.py design`.
 
 Don't write code for it yet, beyond a spike that answers a question in a decision; say
@@ -56,14 +57,17 @@ ask. Don't present the next one until this one is answered.
 - If the maintainer pushes back, change your recommendation only for a new argument or
   evidence.
 
-When every decision is settled, set Status to `Accepted`, update the date and the roster,
-and offer to commit the document on its own, "Design NNNN: <title>".
+When every decision is settled, set Status to `Accepted`, update the date and the roster
+(`roster --fix`), link it from `docs/roadmap.md`, and offer to commit the document on its own, "Design NNNN: <title>".
 
 ## Implementing it
 
 - Keep the document current in the same commits as the code: the status (`Accepted`
   with which parts are done, then `Implemented`), the "Implemented in" row and the
-  roster.
+  roster (`roster --fix`).
+- After each part, ask what is left. If nothing is, the status is `Implemented` and its
+  entry leaves the roadmap; a remaining phase that turned out to have nothing to do
+  counts as nothing. Otherwise the roadmap says what is left, and what it waits for.
 - Write **implementation notes** for whatever went differently: a decision that turned
   out wrong, a problem found in review or testing, a shortcut. Each names its commit by
   subject and date, in quotes. Don't edit the decisions or the design to match what was

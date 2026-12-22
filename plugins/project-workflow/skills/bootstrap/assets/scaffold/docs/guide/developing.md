@@ -77,6 +77,7 @@ step_timeout = 600              # seconds a step may run
 branch = ["pre-commit"]
 links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
+roadmap = ["pre-push"]         # not at a commit: a design is accepted before its code
 changelog = ["pre-push"]
 
 [[step]]
