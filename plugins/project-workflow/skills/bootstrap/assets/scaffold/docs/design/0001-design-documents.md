@@ -110,7 +110,7 @@ design document says the same in its pull request.
 | Status | Meaning |
 |--------|---------|
 | Draft | Being written or discussed; not agreed |
-| Accepted | Agreed; not (fully) implemented. Say which parts are done |
+| Accepted | Agreed; not (fully) implemented. Say which parts are done, and in [the roadmap](../roadmap.md) what is left; with nothing left, it is Implemented |
 | Implemented | Built as described, or with the changes in its implementation notes |
 | Superseded | Replaced by a later document (see "Superseded by") |
 | Withdrawn | Abandoned; kept for the record, with the reason |
@@ -142,11 +142,12 @@ So write the subject you are about to commit with, in the same commit. To find i
 - **Links** go both ways, and are relative (`0002-something.md`).
 
 `python3 tools/check.py design` checks the names, that no number is used twice, the
-statuses and dates, that links go both ways, and that [README.md](README.md) lists every
-document with its status. It allows gaps in the numbers: a document drafted on one branch
+statuses and dates, that links go both ways, and that [README.md](README.md) has every
+document's row as the document says. `python3 tools/check.py roster --fix` writes the
+rows: edit a status in its document, never in the roster. It allows gaps in the numbers: a document drafted on one branch
 may take its number while another branch holds the one before it.
 
 ## Implementation notes
 
-- [README.md](README.md) in this directory lists every document. Add yours there in the
-  same change.
+- [README.md](README.md) in this directory lists every document. Add yours in the same
+  change, with `python3 tools/check.py roster --fix`.

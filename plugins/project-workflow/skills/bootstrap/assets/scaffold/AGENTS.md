@@ -63,7 +63,8 @@ Each rule ends with how it is enforced: by a check that fails, or by review.
   shipped in the changelog. A rule learnt the hard way goes in this file, or in
   [reviewing.md](docs/guide/reviewing.md#problems-we-have-actually-hit); memory is only
   for one person's preferences. Nobody else can read or review an agent's memory.
-  *Review.*
+  *`check.py roadmap`: each Accepted design is linked from the roadmap; review for the
+  rest.*
 - **Commit and push only when asked,** on a branch, never on `{{default_branch}}`.
   Every branch that is pushed gets a pull request, merged on the forge once its checks
   pass. {{ci_note}} *`check.py branch` refuses commits on `{{default_branch}}`; branch

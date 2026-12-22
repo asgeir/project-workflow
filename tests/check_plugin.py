@@ -241,11 +241,17 @@ def check_scaffold():
             "| **Created** | 2026-01-01 |\n| **Updated** | 2026-01-01 |\n\n## Summary\n")
         roster = design / "README.md"
         before = roster.read_text()
-        roster.write_text(before + "| [0002](0002-phased.md) | Phased | Accepted; phase 1 | |\n")
+        roster.write_text(before + "| [0002](0002-phased.md) | Phased | Accepted | |\n")
+        result = check("design")
+        expect(result.returncode != 0 and "0002-phased.md isn't what the document says" in
+               result.stdout and "roster --fix" in result.stdout,
+               "design: a roster row that differs from its document is found, with the fix")
+        result = check("roster", "--fix")
+        expect(result.returncode == 0 and "wrote 1 row(s): 0002" in result.stdout,
+               "roster --fix writes the row that differs")
         result = check("design")
         expect(result.returncode == 0, "design: 'Accepted; phase 1 implemented' is a status")
-        (design / "0002-phased.md").unlink()
-        roster.write_text(before)
+        check_roster_and_roadmap(repo, design, roster, before, check)
 
         result = scaffold(repo, ANSWERS, scratch)
         report = json.loads(result.stdout)
@@ -253,6 +259,50 @@ def check_scaffold():
                "a second run overwrites nothing, and leaves the templates pending")
         expect((pathlib.Path(report["pending_dir"]) / "AGENTS.md").exists(),
                "the pending templates are under .git/workflow-pending")
+
+
+def check_roster_and_roadmap(repo, design, roster, before, check):
+    """The roster is written from the documents, and an Accepted document is on the
+    roadmap. Starts with 0002-phased.md there, Accepted; phase 1 implemented."""
+    header = ("| | |\n|---|---|\n| **Status** | {} |\n| **Created** | 2026-01-01 |\n"
+              "| **Updated** | 2026-01-02 |\n{}\n## Summary\n")
+    expect("| [0002](0002-phased.md) | 0002 | Accepted; phase 1 implemented | |"
+           in roster.read_text().splitlines(), "roster --fix writes the whole status")
+
+    (design / "0004-done.md").write_text("# 0004: Done\n\n" + header.format(
+        "Implemented", '| **Implemented in** | "Do it (0004)" (2026-01-03), "More" (2026-01-05) |\n'))
+    (design / "0003-between.md").write_text("# 0003: Between\n\n" + header.format("Draft", ""))
+    after = roster.read_text()
+    roster.write_text(after + "\nText after the table.\n")
+    check("roster", "--fix")
+    lines = roster.read_text().splitlines()
+    rows = [line for line in lines if line.startswith("| [")]
+    expect(rows[-2:] == ["| [0003](0003-between.md) | Between | Draft | |",
+                         "| [0004](0004-done.md) | Done | Implemented | 2026-01-03 |"],
+           "roster --fix adds missing rows in order, with the main commit's date")
+    expect(lines[-1] == "Text after the table.", "roster --fix leaves the text around the rows")
+    expect("as the documents say" in check("roster", "--fix").stdout,
+           "a second roster --fix has nothing to write")
+    expect(check("design").returncode == 0, "design passes on what roster --fix wrote")
+
+    result = check("roadmap")
+    expect(result.returncode != 0 and "0002-phased.md is Accepted" in result.stdout
+           and "0003" not in result.stdout and "0004" not in result.stdout,
+           "roadmap: an Accepted design the roadmap doesn't link is found, and no other")
+    expect("0002-phased.md is Accepted" in check("pre-push").stdout,
+           "pre-push runs the roadmap check")
+    roadmap = repo / "docs" / "roadmap.md"
+    saved = roadmap.read_text()
+    roadmap.write_text(saved + "\n- [0002](design/0002-phased.md), phase 2\n")
+    expect(check("roadmap").returncode == 0, "roadmap: a linked Accepted design passes")
+    roadmap.unlink()
+    expect(check("roadmap").returncode != 0, "roadmap: without a roadmap, an Accepted design fails")
+    roadmap.write_text(saved)
+
+    for name in ("0002-phased.md", "0003-between.md", "0004-done.md"):
+        (design / name).unlink()
+    roster.write_text(before)
+    expect(check("roadmap").returncode == 0, "roadmap passes with nothing Accepted")
 
 
 def check_secrets(repo, sh):

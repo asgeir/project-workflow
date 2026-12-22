@@ -78,7 +78,8 @@ Not every item applies to every change.
 ### Documentation and compatibility
 
 - [ ] The changelog's "Unreleased" section says what changed, for a user.
-- [ ] The guides the change touches are updated in the same change.
+- [ ] The guides the change touches are updated in the same change, and a guide that said
+      what it adds was missing no longer does.
 - [ ] The change keeps [the stability rule](../../AGENTS.md#rules).
 - [ ] New code that looks odd says why, in a comment or a design document.
 

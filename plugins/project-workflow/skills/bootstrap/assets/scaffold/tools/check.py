@@ -12,7 +12,9 @@ Commands:
     list         the steps, and the stages they run in
     links        built-in: the relative links in the Markdown files, and their #headings, resolve
     design       built-in: the design documents are well formed, link each other both ways,
-                 and the roster lists each with its status
+                 and each one's row in the roster is as the document says
+    roster --fix  writes those rows: title, status and date, from the documents
+    roadmap      built-in: each Accepted design document is linked from the roadmap
     changelog    built-in: a branch that changes code changes CHANGELOG.md too, unless each
                  commit that changes code has the trailer "Changelog: none"
     branch       built-in: refuses to commit on the default branch
@@ -149,12 +151,14 @@ def config():
     project.setdefault("default_branch", "main")
     project.setdefault("code_paths", [])
     project.setdefault("design_dir", "docs/design")
+    project.setdefault("roadmap", "docs/roadmap.md")
     project.setdefault("changelog", "CHANGELOG.md")
     project.setdefault("cache_key_files", [])
     project.setdefault("step_timeout", 600)
     builtins = data.setdefault("builtin", {})
     for name, stages in (("branch", ["pre-commit"]), ("links", ["pre-commit", "pre-push"]),
-                         ("design", ["pre-commit", "pre-push"]), ("changelog", ["pre-push"])):
+                         ("design", ["pre-commit", "pre-push"]), ("roadmap", ["pre-push"]),
+                         ("changelog", ["pre-push"])):
         builtins.setdefault(name, stages)
     data.setdefault("step", [])
     return data
@@ -313,6 +317,18 @@ def check_design(cfg):
                   workflow_checks.check_design(ROOT, cfg["project"]["design_dir"]))
 
 
+def check_roadmap(cfg):
+    return report("roadmap", workflow_checks.check_roadmap(
+        ROOT, cfg["project"]["design_dir"], cfg["project"]["roadmap"]))
+
+
+def fix_roster(cfg):
+    changed = workflow_checks.write_roster(ROOT, cfg["project"]["design_dir"])
+    print(f"wrote {len(changed)} row(s): {', '.join(changed)}" if changed
+          else "the roster is as the documents say")
+    return True
+
+
 def check_changelog(cfg):
     project = cfg["project"]
     return report("changelog", workflow_checks.check_changelog(
@@ -324,8 +340,8 @@ def check_branch(cfg):
     return report("branch", workflow_checks.check_branch(ROOT, cfg["project"]["default_branch"]))
 
 
-BUILTINS = {"links": check_links, "design": check_design, "changelog": check_changelog,
-            "branch": check_branch}
+BUILTINS = {"links": check_links, "design": check_design, "roadmap": check_roadmap,
+            "changelog": check_changelog, "branch": check_branch}
 
 
 def run_builtins(cfg, stage, wanted=lambda name: True):
@@ -347,6 +363,7 @@ def pre_commit(cfg):
         "branch": lambda: True,
         "links": lambda: any(f.endswith(".md") for f in staged),
         "design": lambda: any(f.startswith(design_dir) for f in staged),
+        "roadmap": lambda: True,
         "changelog": lambda: True,
     }
     ok = run_builtins(cfg, "pre-commit", lambda name: builtin_wanted[name]())
@@ -412,6 +429,8 @@ def main():
     commands.update({name: f for name, f in BUILTINS.items()})
     if len(args) == 2 and args[0] == "run":
         return 0 if run_one(cfg, args[1]) else 1
+    if args == ["roster", "--fix"]:
+        return 0 if fix_roster(cfg) else 1
     if len(args) != 1 or args[0] not in commands:
         print(__doc__)
         return 2

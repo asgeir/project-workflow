@@ -11,7 +11,8 @@
 #   step_timeout     seconds a step may run before it fails and is ended with everything
 #                    it started (default 600)
 #
-# [builtin]  the stages each built-in check runs in: links, design, changelog, branch.
+# [builtin]  the stages each built-in check runs in: links, design, roadmap, changelog,
+#            branch.
 #            [] runs one only by hand (check.py links).
 #
 # [[step]]   one of the project's own steps, run in order:
@@ -51,6 +52,7 @@ cache_key_files = []
 branch = ["pre-commit"]
 links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
+roadmap = ["pre-push"]         # not at a commit: a design is accepted before its code
 changelog = ["pre-push"]
 
 # Secrets: an agent pastes tokens and .env contents into files more readily than a person

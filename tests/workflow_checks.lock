@@ -3,3 +3,4 @@
 # line here: tests/check_plugin.py fails otherwise, so that two different files never
 # claim one version. Projects compare their copy's version with the plugin's.
 0.2.0 7c781bdd9fb26e19bcaa1d712d2d33fc41a7dd99a93281b9a63ae6b342eabc6f
+0.3.0 6dac77f987f9e6add62d11bb1b3dfb8fb562d9e52e2a4e8941e215f591079ab9

@@ -12,6 +12,7 @@ cache_key_files = ["build/CMakeCache.txt"]
 branch = ["pre-commit"]
 links = ["pre-commit", "pre-push"]
 design = ["pre-commit", "pre-push"]
+roadmap = ["pre-push"]         # not at a commit: a design is accepted before its code
 changelog = ["pre-push"]
 
 # Secrets: an agent pastes tokens and .env contents into files more readily than a person

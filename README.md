@@ -16,8 +16,9 @@ with the parts specific to Sonde left out.
   specifications and libraries were checked, with a link and a verdict for each.
 - **One check script** (`tools/check.py`) for the hooks, CI and running by hand. The
   project's own steps (format, build, test, lint) are in `tools/checks.toml`; the script
-  adds checks that don't depend on the language: links, design documents, the
-  changelog, and no commits on the default branch. Those are in
+  adds checks that don't depend on the language: links, design
+  documents and their roster, that an accepted design is on the roadmap, the changelog,
+  and no commits on the default branch. Those are in
   `tools/workflow_checks.py`, the same file in every project, which a project with a
   check script of its own can call instead. A tree that passed its tests at a
   commit isn't tested again at the push.
