@@ -34,6 +34,7 @@ stages = ["pre-push"]
 name = "format"
 run = "clang-format --dry-run --Werror {files}"
 stdin = "clang-format --dry-run --Werror --assume-filename={file}"
+fix = "clang-format -i {files}"
 files = ["*.cpp", "*.h", "*.hpp", "*.cc"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true
@@ -64,7 +65,10 @@ stages = ["pre-commit", "pre-push"]
 when_code = true
 tested_tree = true
 
+# On macOS, a clang-tidy that isn't Apple's (Homebrew's, or the clang-tidy wheel that mise
+# or pip installs) doesn't know where the C++ headers are, and fails on <vector> and the
+# like: it is given the SDK, as Apple's own compiler finds it.
 [[step]]
 name = "clang-tidy"
-run = "run-clang-tidy -p build -quiet -warnings-as-errors='*' src"
+run = "run-clang-tidy -p build -quiet -warnings-as-errors='*' $(test \"$(uname)\" = Darwin && echo \"-extra-arg=-isysroot$(xcrun --show-sdk-path)\") src"
 stages = ["pre-push"]

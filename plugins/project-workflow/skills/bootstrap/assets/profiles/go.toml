@@ -34,6 +34,7 @@ stages = ["pre-push"]
 name = "format"
 run = "test -z \"$(gofmt -l {files})\" || { gofmt -l {files}; exit 1; }"
 stdin = "test -z \"$(gofmt -l)\""
+fix = "gofmt -w {files}"
 files = ["*.go"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true

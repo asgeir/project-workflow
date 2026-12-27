@@ -10,7 +10,9 @@ Commands:
                  and the built-in checks; from the hook, then vouches (below)
     vouch        runs pre-push, then posts [vouch]'s status to HEAD on GitHub, now
     vouch-log    what the last vouches did
-    run STEP     one step of tools/checks.toml, on every file it names
+    run STEP     one step of tools/checks.toml, on every tracked file it names; it names
+                 the untracked ones it leaves out
+    run STEP --untracked  the same, on the untracked files too (git's ignored ones aside)
     list         the steps, and the stages they run in
     links        built-in: the relative links in the Markdown files, and their #headings, resolve
     design       built-in: the design documents are well formed, link each other both ways,
@@ -29,9 +31,12 @@ has no default branch to compare with, rather than skipping. A step marked
 tested_tree that passed at a commit, with nothing left unstaged, isn't run again at the
 push of the same tree (or of one that differs from it only outside code_paths).
 
-At a commit, a step that takes {files} checks what is staged. A file whose working copy
-differs from what is staged is checked through the step's `stdin` command, given the
-staged content; a step without one fails, and says so. Other steps, such as builds and
+At a commit, a step that takes {files} checks what is staged. A step with a `fix`
+command (a formatter's, say) first runs it on the staged files whose working copy is
+what is staged, and stages what it changed. A file whose working copy differs from what
+is staged is left alone, since fixing it would commit its unstaged changes: it is checked
+through the step's `stdin` command, given the staged content; a step without one fails,
+and says so. Other steps, such as builds and
 tests, run on the working tree, so unstaged changes are part of what they check; the
 hook says when there are any.
 
@@ -201,6 +206,15 @@ def tracked_files():
     return git("ls-files").splitlines()
 
 
+def untracked_files():
+    """Files git doesn't track and doesn't ignore: new files not yet added."""
+    return git("ls-files", "--others", "--exclude-standard").splitlines()
+
+
+def quoted(files):
+    return " ".join(shlex.quote(f) for f in files)
+
+
 # --- the project's steps -------------------------------------------------------------
 
 def staged_content(path):
@@ -209,12 +223,30 @@ def staged_content(path):
                           check=True).stdout
 
 
+def fix_staged(step, selected, env, timeout):
+    """Runs @p step's `fix` on those of @p selected whose working copy is what is staged,
+    and stages what it changed. A partly staged file is left alone: fixing it would put its
+    unstaged changes into the commit. Returns the files that still differ from what is
+    staged."""
+    differ = set(git("diff", "--name-only", "--", *selected).splitlines())
+    whole = [f for f in selected if f not in differ]
+    if whole:
+        execute(step["fix"].replace("{files}", quoted(whole)), env, timeout)
+        changed = git("diff", "--name-only", "--", *whole).splitlines()
+        if changed:
+            git("add", "--", *changed)
+        for path in changed:
+            print(f"    fixed and staged: {path}", flush=True)
+    return differ
+
+
 def run_step(step, files, cfg, staged=False):
     """Runs one step from checks.toml. {files} in its command becomes those of @p files it
-    applies to, quoted. With @p staged (at a commit), a file whose working copy differs
-    from what is staged goes through the step's `stdin` command instead, one at a time,
-    with {file} as its name and the staged content as its input; without one, the step
-    fails, since it would check something other than what is committed."""
+    applies to, quoted. With @p staged (at a commit), the step's `fix`, if it has one,
+    first fixes the files that are wholly staged (fix_staged). Then a file whose working
+    copy differs from what is staged goes through the step's `stdin` command instead, one
+    at a time, with {file} as its name and the staged content as its input; without one,
+    the step fails, since it would check something other than what is committed."""
     command = step["run"]
     timeout = step.get("timeout", cfg["project"]["step_timeout"])
     env = step_environment(step.get("env"), step.get("keep_git_env", False))
@@ -225,7 +257,12 @@ def run_step(step, files, cfg, staged=False):
     if not selected:
         return True
     start = header(step["name"])
-    differ = set(git("diff", "--name-only", "--", *selected).splitlines()) if staged else set()
+    if staged and "fix" in step:
+        differ = fix_staged(step, selected, env, timeout)
+    elif staged:
+        differ = set(git("diff", "--name-only", "--", *selected).splitlines())
+    else:
+        differ = set()
     ok = True
     if differ and "stdin" not in step:
         print("    these files have unstaged changes, and this step checks the working copy, "
@@ -241,8 +278,7 @@ def run_step(step, files, cfg, staged=False):
             ok = False
     rest = [f for f in selected if f not in differ]
     if rest:
-        ok = execute(command.replace("{files}", " ".join(shlex.quote(f) for f in rest)),
-                     env, timeout) and ok
+        ok = execute(command.replace("{files}", quoted(rest)), env, timeout) and ok
     return footer(start, ok)
 
 
@@ -563,14 +599,22 @@ def pre_push(cfg):
     return ok
 
 
-def run_one(cfg, name):
+def run_one(cfg, name, untracked=False):
+    """Runs one step on every tracked file, and with @p untracked on the untracked ones
+    too. Without it, names the untracked files the step would apply to, rather than
+    skipping them silently: a new file not yet added is easy to miss."""
     if name in BUILTINS:
         return BUILTINS[name](cfg)
     step = next((s for s in cfg["step"] if s["name"] == name), None)
     if step is None:
         print(f"no step {name!r}; `check.py list` lists them")
         return False
-    return run_step(step, tracked_files(), cfg)
+    new = [f for f in untracked_files() if matches(f, step.get("files", ["*"]))]
+    ok = run_step(step, tracked_files() + (new if untracked else []), cfg)
+    if new and not untracked and "{files}" in step["run"]:
+        print(f"    left out, as git doesn't track them: {', '.join(new)}. Stage them (git add), "
+              f"or run `python3 tools/check.py run {shlex.quote(name)} --untracked`.")
+    return ok
 
 
 def list_steps(cfg):
@@ -598,6 +642,8 @@ def main():
     commands.update({name: f for name, f in BUILTINS.items()})
     if len(args) == 2 and args[0] == "run":
         return 0 if run_one(cfg, args[1]) else 1
+    if len(args) == 3 and args[0] == "run" and args[2] == "--untracked":
+        return 0 if run_one(cfg, args[1], untracked=True) else 1
     if args == ["roster", "--fix"]:
         return 0 if fix_roster(cfg) else 1
     if len(args) == 3 and args[0] == "pre-push":
