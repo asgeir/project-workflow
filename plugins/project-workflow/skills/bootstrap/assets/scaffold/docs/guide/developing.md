@@ -71,6 +71,14 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
   checks and posts for `HEAD`. Your machine vouches, not a clean one: keep a hosted run
   on the default branch to catch what only your machine has.
 
+  **Only commits pushed from your machine get the status.** A commit GitHub makes itself
+  has none, and branch protection then blocks the pull request, with nothing failed to
+  show why: "Update branch" on a pull request, a merge made in its conflict editor, and
+  a suggestion committed from a review. To bring a pull request's branch up to date,
+  merge the default branch into it on your machine and push: the hook checks the merge
+  and vouches for it. If GitHub made the commit already, run `python3 tools/check.py
+  vouch` on your machine with the branch checked out at that commit.
+
 Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`. It
 runs on the files git tracks, and names the untracked ones it leaves out; `run NAME
 --untracked` takes them too.
