@@ -223,6 +223,7 @@ def check_scaffold():
 
         check_staged_and_timeout(repo, toml, sh, check)
         check_secrets(repo, sh)
+        check_vouch(repo, toml, sh, scratch)
 
         design = repo / "docs" / "design"
         (design / "0003-gap.md").write_text(
@@ -259,6 +260,88 @@ def check_scaffold():
                "a second run overwrites nothing, and leaves the templates pending")
         expect((pathlib.Path(report["pending_dir"]) / "AGENTS.md").exists(),
                "the pending templates are under .git/workflow-pending")
+
+
+FAKE_GH = """#!/bin/sh
+# Records each call; has every commit, and accepts every status.
+echo "$*" >> "$FAKE_GH_CALLS"
+exit 0
+"""
+
+
+def check_vouch(repo, toml, sh, scratch):
+    """Vouching ([vouch]): what pre-push posts, and for which commits, through a fake gh."""
+    print("--- vouch")
+    start = sh(repo, "git", "rev-parse", "HEAD").stdout.strip()
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "ok").write_text("ok\n")  # what the "tests" step looks for
+    sh(repo, "git", "add", "-A")
+    sh(repo, "git", "commit", "-q", "--no-verify", "-m", "Before vouching\n\nChangelog: none")
+    toml.write_text(toml.read_text() + f'''
+[vouch]
+context = "test-local"
+platform = "{sys.platform}"
+remote_wait = 5
+''')
+    sh(repo, "git", "commit", "-q", "--no-verify", "-am", "Vouch")
+    bin_dir = pathlib.Path(scratch) / "fake-bin"
+    bin_dir.mkdir()
+    (bin_dir / "gh").write_text(FAKE_GH)
+    (bin_dir / "gh").chmod(0o755)
+    calls = pathlib.Path(scratch) / "gh-calls"
+    env = {k: v for k, v in os.environ.items() if k != "CI"}
+    env.update({"PATH": f"{bin_dir}{os.pathsep}{env['PATH']}", "FAKE_GH_CALLS": str(calls)})
+    head = sh(repo, "git", "rev-parse", "HEAD").stdout.strip()
+    zero = "0" * 40
+
+    def push(url, commit, extra=None):
+        return subprocess.run([sys.executable, "tools/check.py", "pre-push", "origin", url],
+                              cwd=repo, capture_output=True, text=True,
+                              input=f"refs/heads/x {commit} refs/heads/x {zero}\n",
+                              env={**env, **(extra or {})})
+
+    result = push("git@github.com:owner/repo.git", head)
+    expect(result.returncode == 0 and "will post to 1 commit(s)" in result.stdout,
+           "a passing push from the hook starts the poster for the commit it checked")
+    log = pathlib.Path(sh(repo, "git", "rev-parse", "--git-path", "check-vouch.log")
+                       .stdout.strip())
+    log = log if log.is_absolute() else repo / log
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and not (log.exists() and "posted" in log.read_text()):
+        time.sleep(0.1)
+    posted = calls.read_text() if calls.exists() else ""
+    expect(f"repos/owner/repo/statuses/{head}" in posted and "context=test-local" in posted
+           and "state=success" in posted,
+           "the poster posts the status to the pushed commit, under [vouch]'s context")
+    expect(f"posted test-local = success to owner/repo" in
+           sh(repo, sys.executable, "tools/check.py", "vouch-log").stdout,
+           "vouch-log shows what was posted")
+
+    parent = sh(repo, "git", "rev-parse", "HEAD~1").stdout.strip()
+    result = push("https://github.com/owner/repo", parent)
+    expect("isn't the tree that was checked" in result.stdout and "will post" not in result.stdout,
+           "a pushed commit whose tree wasn't checked isn't vouched for")
+    result = push("/srv/git/repo.git", head)
+    expect("isn't a GitHub repository" in result.stdout, "a remote not on GitHub isn't posted to")
+    result = push("git@github.com:owner/repo.git", head, {"CI": "true"})
+    expect(result.returncode == 0 and "--- vouch" not in result.stdout, "CI doesn't vouch")
+    (repo / "src" / "ok").write_text("uncommitted\n")
+    result = push("git@github.com:owner/repo.git", head)
+    expect("differs from HEAD" in result.stdout and "will post" not in result.stdout,
+           "with changes not committed, nothing is vouched for")
+    sh(repo, "git", "checkout", "-q", "--", "src/ok")
+
+    # The hook passes git's arguments and lines on: a real push to a remote not on GitHub.
+    bare = pathlib.Path(scratch) / "remote.git"
+    sh(repo, "git", "init", "-q", "--bare", str(bare))
+    result = subprocess.run(["git", "push", "-q", str(bare), "HEAD:refs/heads/x"], cwd=repo,
+                            capture_output=True, text=True, env=env)
+    output = result.stdout + result.stderr  # git passes the hook's stdout through
+    expect(result.returncode == 0 and "--- vouch" in output
+           and "isn't a GitHub repository" in output,
+           "the hook gives check.py the remote's URL and the pushed commits")
+
+    sh(repo, "git", "reset", "-q", "--hard", start)
 
 
 def check_roster_and_roadmap(repo, design, roster, before, check):

@@ -59,6 +59,15 @@ own steps (formatting, the build, the tests, the linters) are in `tools/checks.t
   is on Ctrl-C; so is anything a step leaves running when it finishes.
 - **Skip the hooks once** with `git commit --no-verify` or `git push --no-verify`, for
   a work-in-progress commit on your own branch. CI runs the checks anyway.
+- **Vouching, when `checks.toml` has a `[vouch]` table.** A push whose checks pass, on
+  the platform the table names, posts a commit status to GitHub (`context`, such as
+  `macos-local`) for each pushed commit whose tree is the one checked, with nothing left
+  uncommitted. Branch protection can then require that status in place of a hosted
+  runner that is slow to come. A process in the background posts it once GitHub has the
+  commit, through `gh`, signed in with write access; `python3 tools/check.py vouch-log`
+  shows how it went. After a push with `--no-verify`, `python3 tools/check.py vouch`
+  checks and posts for `HEAD`. Your machine vouches, not a clean one: keep a hosted run
+  on the default branch to catch what only your machine has.
 
 Run one step with `python3 tools/check.py run NAME`, such as `run "fix format"`.
 

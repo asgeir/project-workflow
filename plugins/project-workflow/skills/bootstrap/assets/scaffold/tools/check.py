@@ -7,7 +7,9 @@ Commands:
     pre-commit   what the pre-commit hook runs: the "pre-commit" steps of tools/checks.toml
                  that the staged files call for, and the built-in checks
     pre-push     what the pre-push hook and CI run: every "pre-push" step, on every file,
-                 and the built-in checks
+                 and the built-in checks; from the hook, then vouches (below)
+    vouch        runs pre-push, then posts [vouch]'s status to HEAD on GitHub, now
+    vouch-log    what the last vouches did
     run STEP     one step of tools/checks.toml, on every file it names
     list         the steps, and the stages they run in
     links        built-in: the relative links in the Markdown files, and their #headings, resolve
@@ -36,6 +38,17 @@ hook says when there are any.
 A step that runs longer than its timeout (`timeout`, or [project] step_timeout: 600 s)
 fails, and it is ended with everything it started, as it is on Ctrl-C.
 
+Vouching: with a [vouch] table in checks.toml, a pre-push hook that passes on the
+platform it names posts a commit status to GitHub for each pushed commit whose tree is the
+one just checked (with nothing uncommitted), so that a pull request needn't wait for a
+hosted runner of that platform. A process in the background posts it once GitHub has the
+commit, through `gh`; `vouch-log` shows what it did. In CI (CI=true) nothing is posted.
+
+    [vouch]
+    context = "macos-local"   # the status's name, as branch protection requires it
+    platform = "darwin"       # sys.platform where the hook vouches
+    remote_wait = 120         # seconds to wait for GitHub to have the commits
+
 Skip the hooks once with --no-verify.
 Needs Python 3.11 or later (tomllib).
 """
@@ -44,6 +57,8 @@ import fnmatch
 import hashlib
 import os
 import pathlib
+import platform
+import re
 import shlex
 import signal
 import subprocess
@@ -161,6 +176,11 @@ def config():
                          ("changelog", ["pre-push"])):
         builtins.setdefault(name, stages)
     data.setdefault("step", [])
+    vouch = data.get("vouch")
+    if vouch is not None:
+        vouch.setdefault("context", "macos-local")
+        vouch.setdefault("platform", "darwin")
+        vouch.setdefault("remote_wait", 120)
     return data
 
 
@@ -383,6 +403,155 @@ def pre_commit(cfg):
     return ok
 
 
+# --- vouching: a status on GitHub for what passed here ---------------------------------
+
+ZERO = re.compile(r"^0+$")
+
+
+def vouch_log_file():
+    return ROOT / git("rev-parse", "--git-path", "check-vouch.log").strip()
+
+
+def github_repository(url):
+    """owner/name from a GitHub remote's URL, or None for another host."""
+    found = re.match(r"^(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)"
+                     r"([^/]+/[^/]+?)(?:\.git)?/?$", url.strip())
+    return found.group(1) if found else None
+
+
+def vouch_description():
+    if sys.platform == "darwin":
+        where = f"macOS {platform.mac_ver()[0]}"
+    else:
+        where = f"{platform.system()} {platform.release()}"
+    return f"check.py pre-push passed on {where} ({platform.machine()})"[:140]
+
+
+def vouch_targets(commits):
+    """Of @p commits, those whose tree is the one the checks ran on, with a reason for each
+    left out. The checks ran on the working tree, so only when it and the index are HEAD's
+    is HEAD's tree what passed."""
+    if git("status", "--porcelain", "--untracked-files=no").strip():
+        return [], ["the working tree or the index differs from HEAD, so what passed "
+                    "isn't a commit"]
+    tree = git("rev-parse", "HEAD^{tree}").strip()
+    targets, skipped = [], []
+    for commit in commits:
+        # Not an f-string: the scaffold takes a doubled brace for a placeholder.
+        if git("rev-parse", commit + "^{tree}", check=False).strip() == tree:
+            targets.append(commit)
+        else:
+            skipped.append(f"{commit[:12]} isn't the tree that was checked")
+    return targets, skipped
+
+
+def vouch_wanted(cfg):
+    vouch = cfg.get("vouch")
+    if vouch is None or os.environ.get("CI") == "true":
+        return None
+    if sys.platform != vouch["platform"]:
+        return None
+    return vouch
+
+
+def start_vouching(cfg, remote_url, pushed):
+    """From the pre-push hook, after the checks passed: starts the poster in the background
+    for the pushed commits it can vouch for, and says what it does."""
+    vouch = vouch_wanted(cfg)
+    if vouch is None:
+        return
+    commits = [local for _, local, _, _ in pushed if not ZERO.match(local)]
+    repository = github_repository(remote_url)
+    print(f"--- vouch ({vouch['context']})")
+    if repository is None:
+        print(f"    not posted: {remote_url} isn't a GitHub repository")
+        return
+    targets, skipped = vouch_targets(commits)
+    for reason in skipped:
+        print(f"    not posted: {reason}")
+    if not targets:
+        return
+    path = vouch_log_file()
+    if path.exists():  # keep the last 200 lines
+        path.write_text("".join(path.read_text().splitlines(keepends=True)[-200:]))
+    log = path.open("a")
+    subprocess.Popen([sys.executable, str(pathlib.Path(__file__).resolve()), "vouch-post",
+                      repository, str(vouch["remote_wait"]), *targets],
+                     cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     start_new_session=True)
+    print(f"    will post to {len(targets)} commit(s) once GitHub has them "
+          "(`check.py vouch-log` shows how it went)")
+
+
+def gh(*args):
+    try:
+        return subprocess.run(["gh", *args], cwd=ROOT, capture_output=True, text=True)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(args, 1, "", "gh isn't installed (https://cli.github.com)")
+
+
+def post_status(cfg, repository, commit, wait):
+    """Waits up to @p wait seconds for GitHub to have @p commit, then posts the status.
+    Returns a line saying what happened."""
+    vouch = cfg["vouch"]
+    deadline = time.monotonic() + wait
+    while True:
+        found = gh("api", f"repos/{repository}/commits/{commit}", "--silent")
+        if found.returncode == 0:
+            break
+        if time.monotonic() >= deadline:
+            return (f"{commit[:12]}: not posted, GitHub didn't have it after {wait} s "
+                    f"({found.stderr.strip() or 'gh failed'})")
+        time.sleep(2)
+    posted = gh("api", "-X", "POST", f"repos/{repository}/statuses/{commit}", "--silent",
+                "-f", "state=success", "-f", f"context={vouch['context']}",
+                "-f", f"description={vouch_description()}")
+    if posted.returncode != 0:
+        return f"{commit[:12]}: posting failed: {posted.stderr.strip()}"
+    return f"{commit[:12]}: posted {vouch['context']} = success to {repository}"
+
+
+def vouch_post(cfg, repository, wait, commits):
+    """The poster, in the background: one line in the log for each commit."""
+    for commit in commits:
+        line = post_status(cfg, repository, commit, wait)
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}", flush=True)
+    return True
+
+
+def vouch_now(cfg):
+    """check.py vouch: the pre-push checks, then the status on HEAD, in the foreground."""
+    if cfg.get("vouch") is None:
+        print("checks.toml has no [vouch] table")
+        return False
+    if os.environ.get("CI") == "true" or sys.platform != cfg["vouch"]["platform"]:
+        print(f"vouching is for {cfg['vouch']['platform']}, outside CI")
+        return False
+    if not pre_push(cfg):
+        return False
+    url = git("remote", "get-url", "origin", check=False).strip()
+    repository = github_repository(url)
+    if repository is None:
+        print(f"not posted: origin ({url or 'none'}) isn't a GitHub repository")
+        return False
+    head = git("rev-parse", "HEAD").strip()
+    targets, skipped = vouch_targets([head])
+    for reason in skipped:
+        print(f"not posted: {reason}")
+    if not targets:
+        return False
+    line = post_status(cfg, repository, head, 0)
+    print(line)
+    return "posted" in line
+
+
+def vouch_log(cfg):
+    path = vouch_log_file()
+    lines = path.read_text().splitlines() if path.exists() else []
+    print("\n".join(lines[-20:]) if lines else "nothing has been vouched for yet")
+    return True
+
+
 def pre_push(cfg):
     passed = passed_for_head(cfg)
     steps = [s for s in cfg["step"] if "pre-push" in s.get("stages", [])]
@@ -425,12 +594,22 @@ def main():
     args = sys.argv[1:]
     cfg = config()
     commands = {"pre-commit": pre_commit, "pre-push": pre_push, "list": list_steps,
-                "hooks": install_hooks}
+                "hooks": install_hooks, "vouch": vouch_now, "vouch-log": vouch_log}
     commands.update({name: f for name, f in BUILTINS.items()})
     if len(args) == 2 and args[0] == "run":
         return 0 if run_one(cfg, args[1]) else 1
     if args == ["roster", "--fix"]:
         return 0 if fix_roster(cfg) else 1
+    if len(args) == 3 and args[0] == "pre-push":
+        # From the hook: the remote's name and URL, and git's lines on stdin.
+        pushed = [tuple(line.split()) for line in sys.stdin.read().splitlines()
+                  if len(line.split()) == 4]
+        if not pre_push(cfg):
+            return 1
+        start_vouching(cfg, args[2], pushed)
+        return 0
+    if len(args) >= 4 and args[0] == "vouch-post":
+        return 0 if vouch_post(cfg, args[1], int(args[2]), args[3:]) else 1
     if len(args) != 1 or args[0] not in commands:
         print(__doc__)
         return 2
