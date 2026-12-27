@@ -24,6 +24,9 @@
 #                input, with {file} as its name (for the tool's configuration). At a
 #                commit, a file whose working copy differs from what is staged is checked
 #                this way, on its staged content; without stdin, such a file fails the step
+#   fix          for a step with {files}: the command that fixes what it finds (a
+#                formatter, say). At a commit it runs first, on the staged files whose
+#                working copy is what is staged, and what it changes is staged
 #   files        globs ("*.py", "src/*.c"); at a commit the step runs only if a staged
 #                file matches
 #   stages       "pre-commit", "pre-push", both, or [] for a step run only by hand
@@ -74,6 +77,7 @@ stages = ["pre-push"]
 # name = "format"
 # run = "formatter --check {files}"
 # stdin = "formatter --check --stdin-name {file} -"
+# fix = "formatter {files}"
 # files = ["*.ext"]
 # stages = ["pre-commit", "pre-push"]
 # keep_going = true

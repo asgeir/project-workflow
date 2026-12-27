@@ -34,6 +34,7 @@ stages = ["pre-push"]
 name = "format"
 run = "ruff format --check {files}"
 stdin = "ruff format --check --stdin-filename {file} -"
+fix = "ruff format {files}"
 files = ["*.py"]
 stages = ["pre-commit", "pre-push"]
 keep_going = true

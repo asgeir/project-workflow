@@ -96,6 +96,14 @@ files = ["*.dat"]
 stages = ["pre-commit"]
 
 [[step]]
+name = "no lower"
+run = "! grep -l '[a-z]' {files}"
+stdin = "! grep -q '[a-z]'"
+fix = 'for f in {files}; do tr a-z A-Z < "$f" > "$f.tmp" && mv "$f.tmp" "$f"; done'
+files = ["*.up"]
+stages = ["pre-commit"]
+
+[[step]]
 name = "slow"
 run = "sleep 30 & echo $! > slow.pid; wait"
 timeout = 1
@@ -436,6 +444,27 @@ def check_staged_and_timeout(repo, toml, sh, check):
            "a step without stdin refuses a file whose working copy differs")
     sh(repo, "git", "reset", "-q")
 
+    (repo / "d.up").write_text("fix me\n")
+    sh(repo, "git", "add", "d.up")
+    result = sh(repo, "git", "commit", "-q", "-m", "Add d.up")
+    expect(result.returncode == 0 and "fixed and staged: d.up" in result.stderr
+           and sh(repo, "git", "show", "HEAD:d.up").stdout == "FIX ME\n"
+           and not sh(repo, "git", "status", "--porcelain", "d.up").stdout,
+           "a step's fix fixes a wholly staged file, and the fix is committed")
+    result = commit("e.up", "partly\n", "PARTLY, AND MORE\n")
+    expect(result.returncode != 0 and "e.up: what is staged fails" in result.stderr
+           and (repo / "e.up").read_text() == "PARTLY, AND MORE\n",
+           "a partly staged file isn't fixed: its working copy is untouched, and it fails")
+    sh(repo, "git", "reset", "-q")
+
+    (repo / "f.up").write_text("new\n")
+    result = check("run", "no lower")
+    expect("left out, as git doesn't track them: e.up, f.up" in result.stdout,
+           "run STEP names the untracked files it leaves out")
+    result = check("run", "no lower", "--untracked")
+    expect(result.returncode != 0 and "left out" not in result.stdout,
+           "run STEP --untracked checks them too")
+
     start = time.monotonic()
     result = check("run", "slow")
     took = time.monotonic() - start
@@ -450,7 +479,7 @@ def check_staged_and_timeout(repo, toml, sh, check):
     expect(not alive, "what the step started was ended with it")
 
     toml.write_text(saved)
-    for name in ("a.txt", "b.txt", "c.dat", "slow.pid"):
+    for name in ("a.txt", "b.txt", "c.dat", "e.up", "f.up", "slow.pid"):
         (repo / name).unlink(missing_ok=True)
     sh(repo, "git", "switch", "-q", "--force", "main")
 
